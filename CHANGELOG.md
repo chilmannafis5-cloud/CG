@@ -40,6 +40,13 @@ All notable changes to Reverend Engine.
 - Determinism: same seed reproduces identical tiles, props, and stateHash;
   different seed produces different world.
 
+### Fixed
+- **Character spin bug**: idle player no longer spins to follow the mouse aim
+  point. `want` now only changes when blocking (face aim), attacking (face
+  attack direction), or moving (face movement direction). When idle and
+  stationary, `want = pl.facing` (face is preserved), so moving the mouse no
+  longer causes the puppet to rotate uncontrollably.
+
 ## 2026-12-27 - session 19 (v1.1: smooth isometric character)
 
 ### Added

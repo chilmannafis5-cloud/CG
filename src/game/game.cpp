@@ -797,6 +797,12 @@ void Game::updatePlayer(float dt, const InputFrame& in, D2 aimPoint) {
     }
 
     // --- facing -------------------------------------------------------------------
+    // Facing intent depends on state:
+    //   * blocking   -> face aim point (guard toward threat)
+    //   * attacking  -> face attack direction
+    //   * moving     -> face movement direction
+    //   * idle       -> keep current facing; do NOT spin to follow the mouse.
+    // The mouse aim point is only an active intent, not an idle tracker.
     float want = pl.facing;
     if (pl.blocking) {
         const D2 ad{aimPoint.x - pl.pos.x, aimPoint.z - pl.pos.z};
@@ -805,10 +811,8 @@ void Game::updatePlayer(float dt, const InputFrame& in, D2 aimPoint) {
         want = pl.attackDir;
     } else if (pl.moving) {
         want = std::atan2(pl.vel.y, pl.vel.x);
-    } else {
-        const D2 ad{aimPoint.x - pl.pos.x, aimPoint.z - pl.pos.z};
-        if (dlen(ad) > 0.4f) want = dangle(ad);
     }
+    // else: idle -> want = pl.facing (no change, no mouse-following spin)
     pl.facing = dampAngle(pl.facing, want, 17.0f, dt);
 
     // --- visual-facing spring (presentation only) -----------------------------
