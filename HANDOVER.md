@@ -1,0 +1,388 @@
+# HANDOVER - Reverend Engine
+
+Last updated: 2026-12-22 (session 2, after the rendering/sharpness fixes).
+
+This file is the authoritative state document for the next agent. It describes what exists,
+how it fits together, what was decided, what is verified, and what to do next.
+
+---
+
+## 1. What this is
+
+A C++17 real-time 2.5D game engine + prototype game, "Manim-smooth" vector graphics with an
+isometric infinite procedural world. Theme: *Reverend Insanity* (蛊真人), working title
+**Reverend Engine**, executable `reverend_engine.exe`.
+
+- Location: `C:\Users\HP\Desktop\MANIM` (not a git repo; no commits needed yet).
+- Toolchain: MSYS2 ucrt64 at `C:\msys64` - GCC 16.2.0, CMake 4.5.2, Ninja 1.13.2, raylib 6.2.
+- Build flags: C++17, `-Wall -Wextra -Wpedantic` (currently zero warnings).
+- Windows PowerShell is the shell. Use `cmd /c build.bat ...`.
+
+## 2. Quick start
+
+```bat
+cmd /c build.bat            :: configure + build
+cmd /c build.bat run        :: launch the game
+cmd /c build.bat smoke      :: headless deterministic test
+cmd /c build.bat capture    :: screenshots -> build\captures
+cmd /c build.bat clean      :: nuke build\ and rebuild
+```
+
+Current verification status:
+
+| Check | Result |
+|---|---|
+| Build | clean, zero warnings |
+| `build.bat smoke` | **98 passed, 0 failed** |
+| `build.bat capture` | **13/13 saved** (`title`, `gameplay_locked`, `closeup`, `market`, `gameplay_rts`, `rotated`, `town`, `combat`, `altar_ready`, `help`, `pause`, `victory`, `defeat`) |
+| Visual review | all captures inspected; no known layout/render defects |
+
+## 3. Controls
+
+`WASD` move (screen-relative) - mouse aim - `LMB`/`J` slash - `Q` Moonlight Gu -
+`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `E` offer stones / trade with the
+merchant - `C`/`Tab` camera toggle - wheel zoom (0.92-4.4 Locked, 0.55-2.6 RTS) -
+`Z`/`X` smooth view rotation (also `MMB` drag in Locked view; `MMB` pans in RTS) -
+RTS: `RMB` move order - `Esc`/`P` pause - `H`/`F1` help - `Enter` confirm - `R` restart on end
+screens - `Q` quit (title/pause/end screens only).
+
+The HUD top-right shows `YOU` (player), `AIM` (ground point under the cursor), zoom and yaw -
+use it to specify exact coordinates for new content.
+
+## 4. Architecture
+
+```
+src/main.cpp                window setup, fixed-step loop (60 Hz, max 5 steps), input
+                            edge-mapping, CLI: --smoke --capture <dir> --help
+src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier helpers
+src/core/theme.hpp          palette `re::pal` ("Vector Manim": ink, parchment, gold,
+                            cinnabar, jade, moon, soil, wood, water)
+src/core/batch.hpp/.cpp     `Painter` - batched rlgl triangles (the only world renderer)
+src/core/camera.hpp/.cpp    `IsoCamera` - 2:1 diamond projection, floating origin
+                            (double-precision world, camera-relative float output),
+                            locked (ARPG) / free (RTS) behaviours, zoom clamps
+src/core/audio.hpp/.cpp     procedural PCM synthesis + `Sfx` enum (skipped headless)
+src/world/world.hpp/.cpp    `World` - deterministic chunk streaming (CHUNK_SIZE 16,
+                            CHUNK_RADIUS 4 => max 81 chunks), terrain tiles, props,
+                            spawn requests; Gu Yue Village authored props (semantic
+                            `BuildingRole`s); shared collision (`propBlocks`,
+                            `blockedCircle`)
+src/world/nav.hpp           `NavGrid` - walkability grid baked from the same collision
+                            truth + A* with no corner cutting (settlement-agnostic)
+src/world/world_render.cpp  ground/tiles/paths/field/apse + every prop renderer
+src/game/game.hpp           Game API, tuning constants, UI hit-box helpers, STONES_NEEDED
+src/game/game.cpp           simulation: player, enemies, pickups, projectiles, altar,
+                            camera behaviour, state machine
+src/game/game_render.cpp    fonts, HUD, minimap, altar marker, title/help/pause/end
+                            overlays, `Game::render()`
+assets/fonts/               Cinzel.ttf, Spectral-{Regular,SemiBold,Italic}.ttf + OFL
+```
+
+The render order in `Game::render()`: `ClearBackground(Ink)` -> `renderWorld()` -> HUD +
+altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open.
+
+## 5. Critical technical decisions (do not regress these)
+
+1. **`Painter` must bind raylib's shapes texture and emit its white-texel UV.**
+   In raylib 6.2 the default 2D shader does `vertexColor * texture(...)`. Raw rlgl triangles
+   with texture 0 sample nothing and disappear. `Painter::begin()` does
+   `GetShapesTexture()`/`GetShapesTextureRectangle()` and `vertex()` writes that UV.
+2. **`Painter` disables back-face culling for its pass.** raylib 6.2 enables
+   `GL_CULL_FACE` in `rlglInit`, and procedural quads/polygons have mixed winding. Without
+   this, terrain tiles were invisible. `end()` restores culling.
+3. **Screen capture must flush the batch first.** `rlReadScreenPixels` (inside
+   `LoadImageFromScreen`) does not call `rlDrawRenderBatchActive()`; `saveScreenshot` in
+   `main.cpp` does it explicitly.
+4. **Floating origin.** World positions are doubles; `IsoCamera::project` subtracts the
+   camera position before converting to float pixels, so 10-million-unit coordinates stay
+   jitter-free.
+5. **Deterministic chunks.** `World::floorDiv`/`chunkKey` (handles negative coordinates),
+   hash-based tile/prop generation from the world seed. Same seed -> same world.
+6. **UI is authored at 1280x720 and scaled** by `uiScale(w,h)` (clamped 0.72..1.40) around
+   the viewport centre. Clickable hit-boxes live in `game.hpp` (`pausePanelRect`,
+   `pauseResumeRect`, `endPrimaryRect`, `helpPanelRect`, ...) so simulation and rendering
+   always agree.
+7. **Fonts** load an explicit glyph set (ASCII 32-126, Latin-1 0xA0-0xFF, U+2013/2014/
+   2018/2019/201C/201D/2022/2026) with mipmaps + trilinear filtering. Display base 72px,
+   body/semi/italic 40px. Add codepoints here if new UI text needs them.
+8. **HighDPI is enabled** (`FLAG_WINDOW_HIGHDPI`): framebuffer renders at physical density;
+   layout and mouse input stay in logical coordinates. Capture PNGs may therefore be larger
+   than 1280x720 on scaled displays.
+9. **Runtime DLLs are copied next to the exe** by CMake (`libraylib.dll`, `glfw3.dll`,
+   `libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll`). raylib 6.x is GLFW-based:
+   forgetting `glfw3.dll` makes the exe fail on launch outside the MSYS2 shell. Keep the list
+   complete, or the game only runs from an MSYS2 terminal.
+10. **NPCs are data, not objects.** A `Villager` is a small POD struct (position, target,
+    gait, role, seed); the puppet is derived from those numbers each frame, with no clips,
+    sprites or skeletons. Wandering is deterministic (per-villager LCG seeded at spawn).
+11. **View rotation lives in `IsoCamera::yaw`.** Every consumer must go through the camera:
+    `project`/`projectRel` rotate into view space, `groundAt` inverts it for picking, and
+    `screenDirToWorld` is now a member (WASD stays screen-relative after rotating). Never
+    hand-roll the iso projection elsewhere.
+12. **Adaptive tessellation** in `Painter::circle/ellipse/ring/arc`: segment counts grow
+    with on-screen radius, which is what keeps close-ups smooth at 4.4x zoom.
+13. **Collision has one owner: the world.** `propBlocks`/`blockedCircle` live in
+    `world.cpp`; gameplay movement and `NavGrid` both call them, so navigation can never
+    disagree with what the player collides with.
+14. **The village clock drives every schedule.** `dayClock_` (hours 0-24, 20 real seconds
+    per hour) selects a `DayPhase` (Night/Dawn/Day/Dusk), and each villager chooses its
+    destination from its occupation + the phase. The clock and all npc choices are
+    deterministic, so the smoke test can assert behaviour (night -> home, day -> trades).
+
+## 6. Simulation tuning (in `game.cpp` unless noted)
+
+| Thing | Value |
+|---|---|
+| Player | speed 5.3, radius 0.36 |
+| Sabre slash | range 3.35, half-arc 1.12 rad, damage 27, cooldown 0.34 |
+| Moonlight Gu | essence 15, cooldown 0.55, damage 34, 55% splash within 2.0, range 2.8-12.5 |
+| Dodge | stamina 30, cooldown 0.55, 0.36 s along a Bézier over 3.6 units, invulnerable roll+0.05 |
+| Essence regen | 8.5/s after 0.9 s |
+| Stamina regen | 27/s after 0.70 s |
+| Guard (hold RMB) | frontal arc ±66°, chip damage 12%, stamina cost 1.45x damage; parry window 0.16 s (no cost, staggers attacker); guard break 0.85 s |
+| Slash stamina | 9 per swing; out of stamina the cut does 60% damage |
+| Bloodfang Hound | HP 50, speed 3.55, damage 16, windup 0.50, strike 0.14, recover 0.74, 1 drop |
+| Rogue Gu Master | HP 78, speed 2.55, damage 26, windup 0.64, strike 0.16, recover 0.95, 2 drops |
+| Merchant draught | 45 HP + full stamina for 1 Primeval Stone |
+| Stones needed | 5 (`re::STONES_NEEDED`, `game.hpp`) |
+| Village | radius 38; Spirit Gu Altar at (15.5, -7.0); spawn at (-0.6, 2.6); market square at x -21..-11, z 9..16 with 6 stalls + well; merchant at (-19.2, 11.2) |
+| Population | 21 wandering villagers (5 roles) + 1 merchant, spawned per run |
+
+## 7. World & canon notes
+
+- The world is a pure function of `(seed, x, z)`: terrain colour from value-noise fBm,
+  props from per-chunk seeded rules, spawn requests when a chunk enters the bubble.
+- Canon research lives at `C:\Users\HP\Desktop\WORD BUILDING\WorldResearch` (a separate
+  project) and a copy is kept in `reference/WorldResearch` (the user had also placed one in
+  `build\WorldResearch`, which `build.bat clean` deletes - use the `reference/` copy).
+  Useful anchors: aperture = primeval sea inside the body, walls light -> water ->
+  stone -> crystal by realm; primeval stones are grey condensed essence, currency AND
+  cultivation fuel; Gu Yue Village is fortified, clan-run, on Qing Mao Mountain.
+- Current visual mapping (stylised, not strict canon): Primeval Stone pickups are warm
+  crystal shells with a jade/moon "primeval sea" core; HUD essence bar is teal, stamina
+  amber; cinnabar seal + gold accents follow the "restrained red" visual constitution.
+- `docs/DESIGN.md` maps the original "Manim game engine" idea to the code.
+
+## 8. Known issues / limitations
+
+- Interactive play was not exercised by an agent (no way to click through a window here);
+  the same code path is covered by capture mode, and input mapping is covered by smoke.
+- Captures on a scaled display are larger than 1280x720 because of HighDPI; that is
+  expected, not a bug.
+- Audio is simple procedural synthesis; no music.
+- No save/load, no settings menu, no gamepad support.
+- One gameplay loop only ("Refine the Aperture"); the world outside the village is
+  wilderness without quests.
+- The village is a first simulation slice, not a completed village: buildings have no
+  interiors (villagers "enter" homes by disappearing at night), only one resource loop
+  exists, there is no general economy yet, guards man their towers but do not patrol, and
+  NPCs have no dialogue.
+- The stone cycle has no player-facing controls (the player cannot donate to or draw from
+  the treasury); it runs on its own, as the simulation-first plan intends.
+- Unpaid guards keep their `unpaid` flag until the next paid dusk; the academy re-checks
+  payment only at daybreak.
+- Security is one loop, not a system yet: villagers can be wounded but never die, guards
+  defend only from their towers (no patrols), and there are no village walls or gates.
+- Villagers who flee can overlap buildings: the flee goal uses the same door points but
+  the crowd separation ignores indoors villagers only.
+- `game_render.cpp` and `world_render.cpp` are large single translation units; splitting
+  them by concern is a reasonable refactor.
+
+## 9. Next steps (simulation-first order)
+
+Governing plan: engine work only when the simulation needs it; Gu Yue Village is the first
+vertical slice and every system must scale to future settlements without redesign.
+
+Done so far: terrain (layer 1), roads + navigation (2: street network, `NavGrid` A*),
+buildings with semantic roles (3, partial: registered buildings, no interiors), resources
+(4: first loop - primeval stones), occupations (5: five trades), daily schedules (6:
+village clock + phases), economy (7: first circulation - scarcity pricing, merchant tax,
+player donation), security (9: beasts threaten villagers, guards defend from towers and
+gates, walled perimeter with four gates).
+
+Next, in the plan's order:
+1. **Pairwise villager relationships**: who likes whom, clustering at taverns and the
+   market, sympathy for the wounded - completing the social ledger so NPCs relate to each
+   other, not only to the clan and the player.
+2. **Interiors** so buildings are real spaces rather than facades.
+3. **Gate policy** (closing at night, opening at dawn) and guard patrols.
+4. **Village-wide balancing and settlement validation** against the 2-hour exploration goal.
+5. **Market day / festivals** as further emergent events.
+
+Lower priority, still on the board: split the two large render files into smaller units,
+settings/persistence, more Gu and enemies, GPU Bézier shader for trails, save/load of world
+edits, initialize git and commit the tree.
+
+## 10. Verification commands
+
+```bat
+cmd /c "build.bat smoke 2>&1" | Select-Object -Last 5
+cmd /c "build.bat capture 2>&1" | Select-Object -Last 3
+```
+
+Expected: `SMOKE RESULT: 98 passed, 0 failed` and `CAPTURE RESULT: 13 saved, 0 failed`.
+
+## 22. H3 - district build-out
+
+| Field | Value |
+|---|---|
+| Upper terrace | Clan pavilion (moved from the old center), ancestor shrine, retainer homes, a watch post near the north gate. |
+| Mid terrace | The original dense core: academy, training ground/arena, market square, tea house, well, stalls, hostel. |
+| Lower terrace | Market row stalls, dorm houses, a tavern, and the crop-field plots (south fields). |
+| Streets | Grand central avenue (8 m) from the south gate to the north gate across both stairways, district cross streets (6 m) on the upper/lower terraces, and a spur to the pavilion. Street quads follow `groundHeight` on the ramps. |
+| Camera | RTS zoom range extended to 0.12-2.6 so the eagle-eye view can frame the whole compound (`town` capture). |
+| Rule respected | Every added building takes an existing simulation role (Home, GuardPost, MarketStall, Tavern) - no decorative-only buildings. |
+
+Known limits: the interior is still sparse compared with the document's density target, wall height is not yet the 5 m spec, and there are no retaining walls or inner tier gate.
+
+## 21. H1 - the terrace height model (3-tier village, stage 1)
+
+The village now sits on a terraced mountainside instead of flat ground.
+
+| Field | Value |
+|---|---|
+| Height function | `World::groundHeight(x, z)`: the village terrace is 0; the ground climbs +8 north of the wall line and falls -8 south, with the wall lines as terrace edges and the height fading out east/west. |
+| Stairways | The grand stairways pass through the north and south gates (`x` within ±7, a 14-unit ramp either side of the wall line). |
+| Collision | `blockedCircle` treats any step taller than 0.6 units as a wall, so cliffs block everyone and only stairways connect terraces. `NavGrid` bakes the same truth. |
+| Rendering | Terrain tile corners follow `groundHeight`; every prop stores `Prop::baseY` at chunk load and draws from it; entities project through `Game::worldToScreen`. |
+| Camera | `IsoCamera::focusY` follows the viewed terrace (the player in Locked view, the RTS center in free view), so climbing keeps the subject framed. |
+| Validation | Five smoke checks: the ground climbs north, the village terrace is level, a cliff away from the stairway, the stairway connects the terraces, a cliff cell is blocked. |
+
+This was stage 1 of the 3-tier town re-scope. Stage 2 (H2) has since grown the compound to the 300 x 225 m core with the tier boundaries at `VILLAGE_TIER_EDGE` = 37.5 (Upper north, Mid center, Lower south) and made settlement navigation independent of streaming (the authored village props are baked into `NavGrid` even where chunks are unloaded, at a 0.75 m cell size). The existing built-up core still occupies the middle terrace; redistributing districts onto the upper/lower terraces is the remaining layout work.
+
+## 20. Security #3 - gate policy
+
+| Field | Value |
+|---|---|
+| Rule | At nightfall the gates close if `unpaidGuards_ == 0`; if any guard is unpaid they stay open (with a warning toast). Dawn reopens them. |
+| Mechanism | `Prop::closed` on gate props, honoured by `propBlocks`; `World::setGatesClosed` applies it to every gate in the loaded bubble. |
+| Consequences | Barred gates keep the wolf tide out; unpaid guards let it walk in. Gate guards now stand inside the wall. |
+| Validation | Three smoke checks: paid guards bar the gates, unpaid guards leave them open, dawn reopens them. |
+| Known limits | Gate state is not persisted per chunk (a reloaded chunk regenerates open); the NavGrid is not rebuilt when gates close (night paths are inside the walls). |
+
+## 19. Dialogue and market day
+
+| Field | Value |
+|---|---|
+| Dialogue | `E` near a villager (no altar/merchant/pavilion in range) makes them speak; the line is chosen from their state (hungry, wounded, unpaid, loyalty high/low, merchant opinion of you) or their trade. The bubble is UI text anchored to their world position and fades after 3.4 s. |
+| Market day | Every third day at Day phase entry the market takes over: villagers gather in the square (guards stay posted), the peddler discounts his wares, a banner announces it. It closes at dusk. |
+| Validation | Five smoke checks (90 total): a clear villager exists, `E` talks, market day starts, the discount applies, the market closes at dusk. |
+
+## 18. Relationships #2 - pairwise bonds
+
+| Field | Value |
+|---|---|
+| State | `Game::bonds_`: an n*n directional opinion matrix between villagers (n fixed at spawn), -1..1 |
+| Feeds it | Shared idle time at dusk within 3.2 units (+0.012/s each way) |
+| Reads it | Social clustering: when loitering, a villager picks a spot around its best-liked neighbour instead of a random one |
+| Validation | One smoke check: bonds warm during an evening at the tavern (max bond > 0.03; observed 0.21) |
+
+The bond matrix is O(n²) memory by design; at hundreds of NPCs it should become a sparse neighbour list. Bonds never decay yet.
+
+## 17. Resource Loop #2 - grain and hunger
+
+| Field | Value |
+|---|---|
+| Origin | Worked crop plots (`BuildingRole::Field`, drawn as tilled rows south-east of the village) + farmers' labour |
+| Production | At dawn: `5 grain x every able (unwounded) farmer` is harvested into the granary (cap 60) |
+| Storage | The granary building (`BuildingRole::Granary`, stock on `VillageBuilding::stock`, starts at 30) |
+| Consumption | At dusk: every villager eats 1 grain |
+| Consequence | A villager who misses a meal is `hungry`: 20% slower and -0.08 loyalty (which feeds guard duty, academy attendance and merchant prices) |
+| Depends on | Villager roles, wounds, clock phases, the relationship ledger |
+| Depended on by | Loyalty, movement speed, the wolf tide's aftermath |
+| Validation | Three smoke checks: dawn harvest fills the granary, an empty granary leaves everyone hungry, a stocked granary feeds the village |
+
+Known abstraction: grain moves from fields to granary without a carrier (the harvest is a dawn settlement), unlike the primeval-stone cycle which has the spring keeper. A grain carrier is future work if the loop needs it.
+
+## 16. Relationships #1 - the village remembers
+
+| Field | Value |
+|---|---|
+| State | `Villager::loyalty` (opinion of the clan) and `Villager::playerOpinion` (opinion of Fang Yuan), both clamped to -1..1 |
+| Feeds it | Payroll at dusk (+0.10 paid / -0.20 unpaid for guards), academy at dawn (+0.08 funded / -0.15 halted for students), the wolf tide outcome (+0.08 - 0.05 per villager wounded), donations at the pavilion (+0.05 loyalty), draught purchases (+0.12 merchant opinion) |
+| Reads it | Guard duty (`unpaid` guards only abandon the towers when loyalty <= 0.35), student attendance (same rule when the academy is halted), merchant price (-1 when opinion >= 0.30, +1 when <= -0.30) |
+| Validation | Four smoke checks: unpaid guards lose faith, loyal guards serve unpaid, a liked merchant lowers his price, buying warms him to you |
+
+Opinions are continuous memory: the village now carries the consequences of past events, not just their immediate flags. Pairwise villager-to-villager opinions are not implemented yet.
+
+## 15. Wolf Tide #1 - the first emergent event
+
+| Field | Value |
+|---|---|
+| Trigger | Night phase entry on an even day (`dayNumber_ % 2 == 0`), or `debugStartWolfTide` |
+| Pack | 8 hounds spawned outside the four gates (2 per gate, radius 33.5-35.3) |
+| Behaviour | The existing enemy AI: wolves target villagers and the player, are blocked by walls, and enter through the open gates |
+| Defense | Guards fight at their posts; villagers flee indoors; wounds last six in-game hours |
+| End | Dawn phase entry: surviving tide wolves scatter (removed), a summary reports slain wolves and wounded villagers |
+| Validation | Five smoke checks: tide begins on the second night, brings a pack of 8, presses the village, dawn breaks it, survivors scatter |
+
+The tide is deterministic: the same seed and clock produce the same pack and the same
+outcome. `wolfTide_`, `tideWounds_` and `tideKills0_` are the event state; the HUD ledger
+shows `TIDE` while it is active.
+
+## 14. Security #2 - the village perimeter
+
+| Field | Value |
+|---|---|
+| Perimeter | A rectangular walled compound, half extents `VILLAGE_HALF_X` 150 x `VILLAGE_HALF_Z` 112.5 (playable-scale re-scope), built from `PropKind::Wall` segments with corner posts, generated deterministically in `villageProps()`. |
+| Gates | Four `PropKind::Gate` arches, one at the midpoint of each side; the gate passage has **no collision** while open - gates are the weak points of the perimeter. |
+| Guard posts | Watchtowers and gates are both `BuildingRole::GuardPost`; guards are assigned across all six posts, so gate duty and tower duty share one mechanism. |
+| Visibility | The wall blocks the player, enemies and the `NavGrid`; villagers path through the gates. |
+| Terrain | The plateau is flattened against the wall rectangle (level inside, blending back to mountain terrain 4-18 units outside), so the whole settlement sits on level ground. |
+| Validation | Two smoke checks: a mid-wall point is solid, the east gate is an opening. |
+
+Known limits: the gates never close, guards do not patrol between posts, and the wall is
+a single ring without ladders, crenellation combat or a wolf tide to test it.
+
+## 13. Security #1 - threat pressure and guard response
+
+The village exists because the outside world is dangerous (owner constraint: walls, gates,
+towers, guards and patrols all derive from permanent environmental pressure).
+
+| Field | Value |
+|---|---|
+| Threat | Wilderness beasts (hounds, rogue Gu Masters) choose the nearest vulnerable target - the player, or a villager in the open (the player is prioritised within 4 units). |
+| Villager response | Flee home at 1.55x speed when a beast is within 7 units; on arrival they are indoors. |
+| Injury | Villagers have 36 HP. A mauled villager is *wounded*: sent home for the day, removed from the trades, recovers at dawn. |
+| Defense | A guard posted at a tower (paid, not wounded, `lastGoal == work`) strikes the nearest beast within 10 units of the tower door for 12 damage every 1.1 s. |
+| Failure consequence | Unpaid guards don't defend -> villagers get wounded -> the spring keeper can be lost, stalling stone production -> treasury drains (a possible doom loop). |
+| Validation | Four smoke checks: villagers flee, guards strike, unpaid guards don't, a mauled villager is wounded. |
+
+### Architecture invariants in this system
+- The simulation owns all state (`hp`, `wounded`, `unpaid`); the renderer only draws it.
+- Deterministic: fixed timestep, no wall-clock randomness - the smoke scenario is
+  reproducible.
+- Guards are stationary defenders for now; patrolling is not implemented (technical debt).
+
+## 11. Resource Loop #1 - the primeval-stone cycle
+
+The first closed production loop. Source, storage, carrier, consumers, scarcity
+consequences and validation all exist:
+
+| Field | Value |
+|---|---|
+| Origin | The spirit spring condenses 1 stone per 90 s into the village well (cap 5). Full well = production stops. |
+| Stock | `VillageBuilding::stock`: the well (source) and the clan pavilion (treasury, cap 18). |
+| Carrier | The spring keeper (one elder, `Villager::keeper`): well -> pavilion by day, up to 3 stones per trip, carries them visibly. |
+| Consumers | The academy (1 stone at daybreak to run lessons) and guards (1 stone wage each at dusk). |
+| Depends on | `NavGrid`, building registry, occupations, village clock. |
+| Depended on by | Academy lessons, guard attendance, village security. |
+| Failure consequence | Empty treasury: the academy halts (students sent home) and guards go unpaid - they abandon the towers the next day until paid. |
+| Validation | Six smoke checks: keeper deposits, academy paid/halted, unpaid guards recorded, unpaid guards abandon towers, paid guards return. |
+
+Starting stocks: well 2, treasury 4. Tuning constants live at the top of `game.cpp`
+(`WELL_STONE_CAP`, `STONE_REGEN_SECONDS`, `KEEPER_CARRY`, `ACADEMY_COST`, `GUARD_WAGE`);
+`TREASURY_STONE_CAP` is in `game.hpp` because the HUD reads it too.
+
+## 12. Economy #1 - stone circulation
+
+| Field | Value |
+|---|---|
+| Price signal | The draught costs 1 stone when the well holds >= 3, otherwise 2 (`Game::merchantPrice`). |
+| Player inflow | `E` at the clan pavilion donates 1 stone to the treasury (if not full). |
+| Merchant | Buying a draught banks the paid stones as `merchantEarnings_`; at dusk they are taxed into the treasury (if it has space). |
+| Loop | Spring supply -> price -> player purchases -> merchant earnings -> dusk tax -> treasury -> academy/guards -> (unpaid guards -> empty towers). |
+| Validation | Five smoke checks: cheap/dear price, pavilion donation, merchant banking, dusk taxation. |
+
+The HUD shows the live ledger (`WELL n · TREASURY n · UNPAID n`); the merchant prompt shows
+the current price.

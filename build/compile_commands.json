@@ -1,0 +1,50 @@
+[
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\main.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\main.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/main.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/main.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\core\\batch.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\core\\batch.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/core/batch.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/core/batch.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\core\\camera.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\core\\camera.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/core/camera.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/core/camera.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\core\\audio.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\core\\audio.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/core/audio.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/core/audio.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\world\\world.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\world\\world.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/world/world.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/world/world.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\world\\world_render.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\world\\world_render.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/world/world_render.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/world/world_render.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\game\\game.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\game\\game.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/game/game.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/game/game.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/MANIM/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\g++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -IC:/Users/HP/Desktop/MANIM/src -O2 -g -DNDEBUG -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\reverend_engine.dir\\src\\game\\game_render.cpp.obj -c C:\\Users\\HP\\Desktop\\MANIM\\src\\game\\game_render.cpp",
+  "file": "C:/Users/HP/Desktop/MANIM/src/game/game_render.cpp",
+  "output": "C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir/src/game/game_render.cpp.obj"
+}
+]
