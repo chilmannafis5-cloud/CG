@@ -1,0 +1,230 @@
+[
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\CollisionWorld.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CollisionWorld.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CollisionWorld.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/CollisionWorld.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\Player.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\Player.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/Player.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/Player.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\CameraRig.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CameraRig.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CameraRig.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/CameraRig.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\ProceduralMesh.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\ProceduralMesh.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/ProceduralMesh.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/ProceduralMesh.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\Biomechanics.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\Biomechanics.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/Biomechanics.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/Biomechanics.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\CharacterBuilder.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CharacterBuilder.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CharacterBuilder.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/CharacterBuilder.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\CharacterPresentation.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CharacterPresentation.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CharacterPresentation.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/CharacterPresentation.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\SceneRenderer.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\SceneRenderer.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/SceneRenderer.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/SceneRenderer.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\UiFramework.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\UiFramework.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/UiFramework.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/UiFramework.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\WorldObject.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\WorldObject.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/WorldObject.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/WorldObject.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\Interaction.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\Interaction.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/Interaction.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/Interaction.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\Agent.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\Agent.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/Agent.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/Agent.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine.dir\\src\\Perception.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\Perception.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/Perception.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir/src/Perception.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\AutomationSupport.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\AutomationSupport.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/AutomationSupport.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/AutomationSupport.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\CharacterLabPreview.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CharacterLabPreview.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CharacterLabPreview.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/CharacterLabPreview.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\CharacterLabUi.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CharacterLabUi.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CharacterLabUi.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/CharacterLabUi.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\BiomechanicsMetrics.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\BiomechanicsMetrics.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/BiomechanicsMetrics.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/BiomechanicsMetrics.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\CombatSandbox.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CombatSandbox.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CombatSandbox.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/CombatSandbox.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\DebugLayers.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\DebugLayers.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/DebugLayers.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/DebugLayers.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\FrameProfiler.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\FrameProfiler.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/FrameProfiler.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/FrameProfiler.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\LabSessionRecorder.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\LabSessionRecorder.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/LabSessionRecorder.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/LabSessionRecorder.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\OrbitCamera.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\OrbitCamera.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/OrbitCamera.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/OrbitCamera.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\PropertyInspector.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\PropertyInspector.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/PropertyInspector.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/PropertyInspector.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\WorldSandbox.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\WorldSandbox.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/WorldSandbox.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/WorldSandbox.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\PerceptionMetrics.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\PerceptionMetrics.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/PerceptionMetrics.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/PerceptionMetrics.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\enggine_tools.dir\\src\\PerceptionSandbox.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\PerceptionSandbox.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/PerceptionSandbox.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir/src/PerceptionSandbox.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\GameplayTypes.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\GameplayTypes.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/GameplayTypes.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/GameplayTypes.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\AttributeContext.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\AttributeContext.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/AttributeContext.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/AttributeContext.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\CultivationContext.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CultivationContext.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CultivationContext.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/CultivationContext.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\TalentContext.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\TalentContext.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/TalentContext.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/TalentContext.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\CharacterContext.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CharacterContext.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CharacterContext.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/CharacterContext.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\GameplayContext.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\GameplayContext.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/GameplayContext.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/GameplayContext.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\GameplayPanels.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\GameplayPanels.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/GameplayPanels.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/GameplayPanels.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\GameplayUi.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\GameplayUi.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/GameplayUi.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/GameplayUi.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\TraversalEnvironment.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\TraversalEnvironment.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/TraversalEnvironment.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/TraversalEnvironment.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_game.dir\\src\\CombatPreview.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CombatPreview.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CombatPreview.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir/src/CombatPreview.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\wuxia_traversal.dir\\src\\main.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\main.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/main.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_traversal.dir/src/main.cpp.obj"
+},
+{
+  "directory": "C:/Users/HP/Desktop/GAME NEW/build",
+  "command": "C:\\msys64\\ucrt64\\bin\\c++.exe -DGRAPHICS_API_OPENGL_33 -DPLATFORM_DESKTOP -DUSE_LIBTYPE_SHARED -I\"C:/Users/HP/Desktop/GAME NEW/src\" -g -std=c++17 -Wall -Wextra -Wpedantic -o CMakeFiles\\character_lab.dir\\src\\CharacterLabMain.cpp.obj -c \"C:\\Users\\HP\\Desktop\\GAME NEW\\src\\CharacterLabMain.cpp\"",
+  "file": "C:/Users/HP/Desktop/GAME NEW/src/CharacterLabMain.cpp",
+  "output": "C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/character_lab.dir/src/CharacterLabMain.cpp.obj"
+}
+]

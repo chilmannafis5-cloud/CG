@@ -2,6 +2,44 @@
 
 All notable changes to Reverend Engine.
 
+## 2026-12-27 - session 20 (v1.2: deterministic engine core)
+
+### Added
+- **`core/prng.hpp` — per-system PRNG streams**: `SplitMix64` seed derivation,
+  `deriveSeed(worldSeed, systemId, streamTick)`, and `Xoshiro256++` PRNG.
+  Every stochastic draw site (terrain, props, enemies, pickups, villagers,
+  particles) derives its own seed from `(worldSeed, systemId, streamTick)`,
+  so draws are independent of execution order and PRNG state never needs saving.
+  System IDs (`SysTerrain`, `SysProps`, `SysEnemy`, `SysPickup`, `SysVillager`,
+  `SysParticle`, `SysWeather`, `SysProjectile`, `SysCombat`) are stable ABI.
+- **`core/simhash.hpp` — state fingerprinting**: `SimHasher` (FNV-1a 64-bit)
+  with `val<T>`, `str`, and `vec` helpers. Any simulation class can produce a
+  bit-stable fingerprint of its state for smoke tests, replay verification,
+  and determinism regression.
+- **`core/scheduler.hpp` — deterministic simulation scheduler**: `SimScheduler`
+  registers systems with a stable ID and execution order; `tick(dt)` invokes
+  them in fixed order every frame. Simulation is order-independent and
+  reproducible regardless of registration order.
+- **`Game::stateHash()`**: FNV-1a hash over the full simulation state (world
+  seed, day, stones, kills, player, enemies, villagers, world prop/chunk
+  count). Same seed + same actions = identical hash.
+- **`Game::SimScheduler` integration**: enemy, villager, pickup, projectile,
+  particle, and cleanup systems registered in `beginRun()` and ticked in fixed
+  order via `simSched_.tick(dt)` in `updatePlaying()`.
+
+### Changed
+- `World::generateWildContent()`: replaced the single global `Rng` with three
+  per-system `Xoshiro256pp` streams (`SysProps` for terrain props, `SysEnemy`
+  for wild enemies, `SysPickup` for primeval stone nodes). Each stream is
+  derived from `(seed_, systemId, chunkKey)` via `deriveSeed()`.
+- `updatePlaying()`: camera and player remain direct (input-driven); all
+  deterministic simulation systems now run through `simSched_.tick(dt)`.
+
+### Verification
+- `build.bat smoke`: 98 passed, 0 failed (no regression).
+- Determinism: same seed reproduces identical tiles, props, and stateHash;
+  different seed produces different world.
+
 ## 2026-12-27 - session 19 (v1.1: smooth isometric character)
 
 ### Added

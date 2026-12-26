@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "core/prng.hpp"
+
 namespace re {
 namespace {
 
@@ -535,7 +537,13 @@ void World::generateWildContent(Chunk& chunk) {
     const double originX = static_cast<double>(cx * CHUNK_SIZE);
     const double originZ = static_cast<double>(cz * CHUNK_SIZE);
 
-    Rng rng(mix64(chunkKey(cx, cz), static_cast<uint64_t>(seed_) ^ 0xC0FFEE1234ULL));
+    // Per-system PRNG streams: each stochastic subsystem draws from its own
+    // seed derived from (worldSeed, systemId, chunkKey). Draws are independent
+    // of execution order and never need saved PRNG state.
+    const uint64_t ck = chunkKey(cx, cz);
+    Xoshiro256pp propRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysProps, ck));
+    Xoshiro256pp enemyRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysEnemy, ck));
+    Xoshiro256pp pickupRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysPickup, ck));
     const float centerX = static_cast<float>((cx + 0.5) * CHUNK_SIZE);
     const float centerZ = static_cast<float>((cz + 0.5) * CHUNK_SIZE);
     const float centerDist = std::sqrt(centerX * centerX + centerZ * centerZ);
@@ -544,26 +552,26 @@ void World::generateWildContent(Chunk& chunk) {
         return x * x + z * z < radius * radius;
     };
 
-    // Occasional ruined pavilion in the deep wilderness.
-    if (centerDist > 46.0f && rng.next() < 0.085f) {
-        const double rx = originX + CHUNK_SIZE * 0.5 + (rng.next() - 0.5f) * 5.0;
-        const double rz = originZ + CHUNK_SIZE * 0.5 + (rng.next() - 0.5f) * 5.0;
+    // Occasional ruined pavilion in the deep wilderness (SysProps).
+    if (centerDist > 46.0f && propRng.unit() < 0.085f) {
+        const double rx = originX + CHUNK_SIZE * 0.5 + (propRng.unit() - 0.5f) * 5.0;
+        const double rz = originZ + CHUNK_SIZE * 0.5 + (propRng.unit() - 0.5f) * 5.0;
         if (elevationAt(rx, rz) > 0.50f) {
             Prop ruin = makeBuilding(PropKind::Ruin, rx, rz, 4.4f, 3.4f, 1.35f, 1.15f, 4,
-                                     rng.nextU32());
-            ruin.yaw = (rng.nextU32() & 1U) ? 0.0f : (PI * 0.5f);
+                                     static_cast<uint32_t>(propRng.next()));
+            ruin.yaw = (propRng.next() & 1U) ? 0.0f : (PI * 0.5f);
             chunk.props.push_back(ruin);
         }
     }
 
-    // Trees and bamboo.
+    // Trees and bamboo (SysProps).
     for (int i = 0; i < 26; ++i) {
-        const double x = originX + static_cast<double>(rng.next()) * CHUNK_SIZE;
-        const double z = originZ + static_cast<double>(rng.next()) * CHUNK_SIZE;
+        const double x = originX + static_cast<double>(propRng.unit()) * CHUNK_SIZE;
+        const double z = originZ + static_cast<double>(propRng.unit()) * CHUNK_SIZE;
         const float forest = fbm2(static_cast<float>(x) * 0.046f + 13.7f,
                                   static_cast<float>(z) * 0.046f - 8.1f, 3, seed_ ^ 0x1F3U);
-        const float accept = rng.next();
-        const float roll = rng.next();
+        const float accept = propRng.unit();
+        const float roll = propRng.unit();
         if (insideVillage(x, z, 25.5)) continue;
         const float e = elevationAt(x, z);
         if (e < 0.455f) continue;
@@ -573,8 +581,8 @@ void World::generateWildContent(Chunk& chunk) {
         const float moisture = moistureAt(x, z);
         PropKind kind = PropKind::Broadleaf;
         if (e > 0.78f && roll < 0.55f) {
-            Prop p = makeProp(PropKind::Rock, x, z, rng.nextU32());
-            p.size = 0.55f + rng.next() * 0.55f;
+            Prop p = makeProp(PropKind::Rock, x, z, static_cast<uint32_t>(propRng.next()));
+            p.size = 0.55f + propRng.unit() * 0.55f;
             chunk.props.push_back(p);
             continue;
         } else if (forest > 0.53f && moisture > 0.50f && roll < 0.34f) {
@@ -582,30 +590,34 @@ void World::generateWildContent(Chunk& chunk) {
         } else if (forest > 0.58f && roll < 0.40f) {
             kind = PropKind::Conifer;
         }
-        Prop p = makeProp(kind, x, z, rng.nextU32());
-        p.size = (kind == PropKind::Bamboo) ? (0.86f + rng.next() * 0.34f) : (0.86f + rng.next() * 0.56f);
+        Prop p = makeProp(kind, x, z, static_cast<uint32_t>(propRng.next()));
+        p.size = (kind == PropKind::Bamboo) ? (0.86f + propRng.unit() * 0.34f)
+                                            : (0.86f + propRng.unit() * 0.56f);
         chunk.props.push_back(p);
     }
 
-    // Scattered boulders.
+    // Scattered boulders (SysProps).
     for (int i = 0; i < 5; ++i) {
-        const double x = originX + static_cast<double>(rng.next()) * CHUNK_SIZE;
-        const double z = originZ + static_cast<double>(rng.next()) * CHUNK_SIZE;
-        const float roll = rng.next();
+        const double x = originX + static_cast<double>(propRng.unit()) * CHUNK_SIZE;
+        const double z = originZ + static_cast<double>(propRng.unit()) * CHUNK_SIZE;
+        const float roll = propRng.unit();
         if (insideVillage(x, z, 25.5)) continue;
         if (elevationAt(x, z) < 0.46f) continue;
         if (roll > 0.24f) continue;
         if (nearAnyProp(chunk, x, z, 1.4)) continue;
-        Prop p = makeProp(PropKind::Rock, x, z, rng.nextU32());
-        p.size = 0.48f + rng.next() * 0.62f;
+        Prop p = makeProp(PropKind::Rock, x, z, static_cast<uint32_t>(propRng.next()));
+        p.size = 0.48f + propRng.unit() * 0.62f;
         chunk.props.push_back(p);
     }
 
-    // Pocket helper: find a clear land spot inside the chunk.
-    auto findSpot = [&](double minDistFromOrigin, double propClearance, double& outX, double& outZ) {
+    // Pocket helper: find a clear land spot inside the chunk (SysProps).
+    auto findSpot = [&](double minDistFromOrigin, double propClearance, double& outX,
+                        double& outZ, Xoshiro256pp& rng) -> bool {
         for (int attempt = 0; attempt < 18; ++attempt) {
-            const double x = originX + 1.6 + static_cast<double>(rng.next()) * (CHUNK_SIZE - 3.2);
-            const double z = originZ + 1.6 + static_cast<double>(rng.next()) * (CHUNK_SIZE - 3.2);
+            const double x =
+                originX + 1.6 + static_cast<double>(rng.unit()) * (CHUNK_SIZE - 3.2);
+            const double z =
+                originZ + 1.6 + static_cast<double>(rng.unit()) * (CHUNK_SIZE - 3.2);
             if (insideVillage(x, z, minDistFromOrigin)) continue;
             if (elevationAt(x, z) < 0.455f) continue;
             if (nearAnyProp(chunk, x, z, propClearance)) continue;
@@ -616,28 +628,29 @@ void World::generateWildContent(Chunk& chunk) {
         return false;
     };
 
-    // Wild enemies (hounds and rogue cultivators). Village-adjacent chunks stay
-    // calm because the spot finder rejects anything within the village radius.
-    const float enemyRoll = rng.next();
+    // Wild enemies (hounds and rogue cultivators) — SysEnemy stream.
+    // Village-adjacent chunks stay calm because the spot finder rejects anything
+    // within the village radius.
+    const float enemyRoll = enemyRng.unit();
     const int enemyCount = enemyRoll < 0.16f ? 2 : (enemyRoll < 0.60f ? 1 : 0);
     for (int i = 0; i < enemyCount; ++i) {
         double ex = 0.0, ez = 0.0;
-        if (!findSpot(28.0, 1.5, ex, ez)) continue;
+        if (!findSpot(28.0, 1.5, ex, ez, enemyRng)) continue;
         SpawnRequest r;
-        r.id = mix64(chunkKey(cx, cz), 0xE000ULL + static_cast<uint64_t>(i));
+        r.id = mix64(ck, 0xE000ULL + static_cast<uint64_t>(i));
         r.x = ex;
         r.z = ez;
-        r.kind = (rng.next() < 0.62f) ? 1 : 2;  // hound or rogue cultivator
+        r.kind = (enemyRng.unit() < 0.62f) ? 1 : 2;  // hound or rogue cultivator
         r.variant = r.kind;
         pendingSpawns_.push_back(r);
     }
 
-    // Primeval stone node (the wild counterpart of the four village stones).
-    if (rng.next() < 0.62f) {
+    // Primeval stone node (the wild counterpart of the four village stones) — SysPickup stream.
+    if (pickupRng.unit() < 0.62f) {
         double sx = 0.0, sz = 0.0;
-        if (findSpot(26.0, 1.3, sx, sz)) {
+        if (findSpot(26.0, 1.3, sx, sz, pickupRng)) {
             SpawnRequest r;
-            r.id = mix64(chunkKey(cx, cz), 0xA11CEULL);
+            r.id = mix64(ck, 0xA11CEULL);
             r.x = sx;
             r.z = sz;
             r.kind = 0;

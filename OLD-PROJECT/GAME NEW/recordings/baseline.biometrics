@@ -1,0 +1,272 @@
+Idle|0|1.94806
+Idle|1|0.344905
+Idle|2|0.26095
+Idle|3|7.65287
+Idle|4|3.35717
+Idle|5|3.40333e-06
+Idle|6|0.000242144
+Idle|7|0.0374132
+Idle|8|0.0144752
+Idle|9|0
+Idle|10|0
+Idle|11|1.14592
+Idle|12|0
+Idle|13|0.0112206
+Idle|14|0
+Idle|15|0
+Walk|0|0.776258
+Walk|1|1.00281
+Walk|2|0.566927
+Walk|3|3.3011
+Walk|4|56.9733
+Walk|5|5.71834e-05
+Walk|6|8.68397e-05
+Walk|7|0.0113617
+Walk|8|0.276563
+Walk|9|0.747447
+Walk|10|0
+Walk|11|0
+Walk|12|0
+Walk|13|0.955749
+Walk|14|0
+Walk|15|0
+Run|0|8.11592
+Run|1|0.433028
+Run|2|1.4041
+Run|3|20.1046
+Run|4|1032
+Run|5|0.00397677
+Run|6|0.000270084
+Run|7|0.0904016
+Run|8|41.1946
+Run|9|12.7274
+Run|10|0
+Run|11|0
+Run|12|0
+Run|13|16.6914
+Run|14|0
+Run|15|0
+Jump|0|1.02142
+Jump|1|0.343775
+Jump|2|0.121616
+Jump|3|3.9149
+Jump|4|156.247
+Jump|5|0.00225323
+Jump|6|0.000121072
+Jump|7|0.00157923
+Jump|8|50.9784
+Jump|9|0
+Jump|10|0
+Jump|11|1.14592
+Jump|12|0
+Jump|13|3.33096
+Jump|14|0
+Jump|15|0
+Guard|0|5.60926
+Guard|1|5.9072
+Guard|2|0.156284
+Guard|3|17.618
+Guard|4|2.37388
+Guard|5|5.63201e-06
+Guard|6|0.000195578
+Guard|7|0.0758262
+Guard|8|0.0214667
+Guard|9|0
+Guard|10|0
+Guard|11|2.31093
+Guard|12|0
+Guard|13|0.0131317
+Guard|14|0
+Guard|15|0
+Guard Impact|0|5.61224
+Guard Impact|1|5.90719
+Guard Impact|2|0.358992
+Guard Impact|3|16.9653
+Guard Impact|4|4.11168
+Guard Impact|5|5.1805e-06
+Guard Impact|6|0.000130385
+Guard Impact|7|0.0779235
+Guard Impact|8|0.0834541
+Guard Impact|9|0
+Guard Impact|10|0
+Guard Impact|11|2.31176
+Guard Impact|12|0
+Guard Impact|13|0.0143708
+Guard Impact|14|0
+Guard Impact|15|0
+Stagger|0|3.89611
+Stagger|1|1.66753e-09
+Stagger|2|0.625568
+Stagger|3|11.556
+Stagger|4|9.49552
+Stagger|5|3.05552e-06
+Stagger|6|6.51926e-05
+Stagger|7|0.0493246
+Stagger|8|0.314243
+Stagger|9|0
+Stagger|10|0
+Stagger|11|1.51721
+Stagger|12|0
+Stagger|13|0.1903
+Stagger|14|0
+Stagger|15|0
+Dodge|0|1.33241
+Dodge|1|1.95979
+Dodge|2|1.20081
+Dodge|3|14.145
+Dodge|4|134.016
+Dodge|5|9.5009e-05
+Dodge|6|8.3819e-05
+Dodge|7|0.0355033
+Dodge|8|4.43499
+Dodge|9|0.848964
+Dodge|10|0
+Dodge|11|0
+Dodge|12|0
+Dodge|13|1.75755
+Dodge|14|0
+Dodge|15|0
+Attack Sweep|0|1.85675
+Attack Sweep|1|0.327791
+Attack Sweep|2|0.26033
+Attack Sweep|3|7.34784
+Attack Sweep|4|17.1183
+Attack Sweep|5|0.000183593
+Attack Sweep|6|8.07146e-05
+Attack Sweep|7|0.0363053
+Attack Sweep|8|3.54218
+Attack Sweep|9|0
+Attack Sweep|10|0
+Attack Sweep|11|1.09077
+Attack Sweep|12|0
+Attack Sweep|13|0.284615
+Attack Sweep|14|0
+Attack Sweep|15|0
+Guard Block|0|5.65411
+Guard Block|1|5.91057
+Guard Block|2|0.397019
+Guard Block|3|17.433
+Guard Block|4|2.37388
+Guard Block|5|5.38329e-06
+Guard Block|6|0.000158325
+Guard Block|7|0.074373
+Guard Block|8|0.124867
+Guard Block|9|0
+Guard Block|10|0
+Guard Block|11|2.32339
+Guard Block|12|0
+Guard Block|13|0.00950271
+Guard Block|14|0
+Guard Block|15|0
+Parry|0|5.46209
+Parry|1|5.62674
+Parry|2|0.340546
+Parry|3|17.3612
+Parry|4|20.0027
+Parry|5|6.58943e-05
+Parry|6|6.8297e-05
+Parry|7|0.0799176
+Parry|8|2.7179
+Parry|9|0
+Parry|10|0
+Parry|11|2.26268
+Parry|12|0
+Parry|13|3.09207
+Parry|14|0
+Parry|15|17.3612
+Evade Out|0|0.00651861
+Evade Out|1|0.000966475
+Evade Out|2|0.138872
+Evade Out|3|1.30504
+Evade Out|4|2.37388
+Evade Out|5|6.72441e-06
+Evade Out|6|7.23664e-05
+Evade Out|7|0.00165657
+Evade Out|8|0.728247
+Evade Out|9|0
+Evade Out|10|0
+Evade Out|11|0.005124
+Evade Out|12|0
+Evade Out|13|0.00375692
+Evade Out|14|0
+Evade Out|15|0
+Impact Recover|0|5.1177
+Impact Recover|1|0.00433057
+Impact Recover|2|0.165549
+Impact Recover|3|14.9394
+Impact Recover|4|16.6172
+Impact Recover|5|3.96113e-06
+Impact Recover|6|0.00026077
+Impact Recover|7|0.064551
+Impact Recover|8|0.391751
+Impact Recover|9|0
+Impact Recover|10|0
+Impact Recover|11|1.69895
+Impact Recover|12|0
+Impact Recover|13|0.695615
+Impact Recover|14|0
+Impact Recover|15|0
+Core Interactions|0|1.94806
+Core Interactions|1|0.344905
+Core Interactions|2|0.26095
+Core Interactions|3|7.65287
+Core Interactions|4|3.35717
+Core Interactions|5|3.40333e-06
+Core Interactions|6|0.000242144
+Core Interactions|7|0.0374132
+Core Interactions|8|0.0144752
+Core Interactions|9|0
+Core Interactions|10|0
+Core Interactions|11|1.14592
+Core Interactions|12|0
+Core Interactions|13|0.0112206
+Core Interactions|14|0
+Core Interactions|15|0
+Multi-Actor Ownership|0|1.94806
+Multi-Actor Ownership|1|0.347148
+Multi-Actor Ownership|2|0.396325
+Multi-Actor Ownership|3|7.29445
+Multi-Actor Ownership|4|2.37388
+Multi-Actor Ownership|5|5.3674e-06
+Multi-Actor Ownership|6|0.000242144
+Multi-Actor Ownership|7|0.0312661
+Multi-Actor Ownership|8|0.021228
+Multi-Actor Ownership|9|0
+Multi-Actor Ownership|10|0
+Multi-Actor Ownership|11|1.14592
+Multi-Actor Ownership|12|0
+Multi-Actor Ownership|13|0.00901873
+Multi-Actor Ownership|14|0
+Multi-Actor Ownership|15|0
+Containers|0|1.94806
+Containers|1|0.340304
+Containers|2|0.341003
+Containers|3|8.2073
+Containers|4|5.30816
+Containers|5|6.0645e-06
+Containers|6|0.000130385
+Containers|7|0.0405577
+Containers|8|0.0236872
+Containers|9|0
+Containers|10|0
+Containers|11|1.14592
+Containers|12|0
+Containers|13|0.00315346
+Containers|14|0
+Containers|15|0
+Collision & Index|0|1.94806
+Collision & Index|1|0.342808
+Collision & Index|2|0.121616
+Collision & Index|3|6.76666
+Collision & Index|4|3.35717
+Collision & Index|5|6.07788e-06
+Collision & Index|6|6.8297e-05
+Collision & Index|7|0.0285012
+Collision & Index|8|0.0230399
+Collision & Index|9|0
+Collision & Index|10|0
+Collision & Index|11|1.14592
+Collision & Index|12|0
+Collision & Index|13|0.0167558
+Collision & Index|14|0
+Collision & Index|15|0

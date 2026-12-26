@@ -18,6 +18,9 @@
 #include "core/batch.hpp"
 #include "core/camera.hpp"
 #include "core/math.hpp"
+#include "core/prng.hpp"
+#include "core/scheduler.hpp"
+#include "core/simhash.hpp"
 #include "core/theme.hpp"
 #include "world/nav.hpp"
 #include "world/world.hpp"
@@ -613,6 +616,16 @@ private:
     NavGrid nav_;
     float dayClock_ = 7.0f;  // hours 0..24; 1 in-game hour = 20 real seconds
     int dayNumber_ = 1;
+
+    // --- deterministic simulation scheduler -----------------------------------
+    // Fixed system order every tick so the simulation is order-independent and
+    // reproducible. Registered in beginRun(); ticked in updatePlaying().
+    SimScheduler simSched_;
+    uint64_t simDayTick_ = 0;  // monotonic tick counter for PRNG streamTick
+
+    // Bit-stable fingerprint of the entire simulation state. Same seed +
+    // same actions must produce the same hash; used by --smoke and replays.
+    uint64_t stateHash() const;
     bool merchantNearby_ = false;
     bool pavilionNearby_ = false;
     int nearestVillager_ = -1;

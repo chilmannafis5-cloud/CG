@@ -224,6 +224,25 @@ void Game::beginRun() {
     lockedZoom_ = 1.28f;
     dayClock_ = 7.0f;
     dayNumber_ = 1;
+    simDayTick_ = 0;
+    simSched_ = SimScheduler{};  // reset scheduler for a fresh run
+
+    // --- register deterministic simulation systems in fixed order -------------
+    // Order matters: enemies resolve before village (wounds propagate),
+    // village before pickups/projectiles/effects/cleanup.
+    simSched_.registerSystem(static_cast<uint64_t>(SimSystem::SysEnemy), 10,
+        [this](float dt) { updateEnemies(dt); });
+    simSched_.registerSystem(static_cast<uint64_t>(SimSystem::SysVillager), 20,
+        [this](float dt) { updateVillage(dt); });
+    simSched_.registerSystem(static_cast<uint64_t>(SimSystem::SysPickup), 30,
+        [this](float dt) { updatePickups(dt); });
+    simSched_.registerSystem(static_cast<uint64_t>(SimSystem::SysProjectile), 40,
+        [this](float dt) { updateProjectiles(dt); });
+    simSched_.registerSystem(static_cast<uint64_t>(SimSystem::SysParticle), 50,
+        [this](float dt) { updateEffects(dt); });
+    simSched_.registerSystem(static_cast<uint64_t>(SimSystem::SysTerrain), 60,
+        [this](float dt) { cleanupEntities(); });
+
     world_.reset(BASE_WORLD_SEED + runIndex_ * 7919U);
     cam_.snap(player_.pos.x, player_.pos.z, lockedZoom_, 0.92f, 4.4f);
     world_.update(cam_.x, cam_.z, worldTime_);
@@ -497,14 +516,10 @@ void Game::updatePlaying(float dt, const InputFrame& in) {
 
     updateCamera(dt, in, aim);
     updatePlayer(dt, in, aim);
-    updateEnemies(dt);
+    // Deterministic simulation systems run in fixed scheduler order.
+    simSched_.tick(dt);
+    ++simDayTick_;
     if (state_ != ScreenState::Playing) return;
-    updateVillage(dt);
-    updatePickups(dt);
-    updateProjectiles(dt);
-    updateEffects(dt);
-    cleanupEntities();
-
     world_.update(cam_.x, cam_.z, worldTime_);
     consumeWorldSpawns();
 
@@ -539,6 +554,46 @@ void Game::updatePlaying(float dt, const InputFrame& in) {
         altarReadyAnnounced_ = true;
         showToast("Five stones. Carry them to the Spirit Gu Altar.", pal::GoldBright, 3.4f);
     }
+}
+
+uint64_t Game::stateHash() const {
+    SimHasher h;
+    h.val(BASE_WORLD_SEED + runIndex_ * 7919U);
+    h.val(static_cast<uint32_t>(dayNumber_));
+    h.val(dayClock_);
+    h.val(stones_);
+    h.val(kills_);
+    h.val(damageTaken_);
+    h.val(casts_);
+    h.val(dodges_);
+    h.val(static_cast<uint32_t>(player_.hp * 100.0f));
+    h.val(static_cast<uint32_t>(player_.stamina * 100.0f));
+    h.val(static_cast<uint32_t>(player_.essence * 100.0f));
+    h.val(player_.pos.x);
+    h.val(player_.pos.z);
+    h.val(player_.facing);
+    h.val(static_cast<uint32_t>(enemies_.size()));
+    for (const Enemy& e : enemies_) {
+        h.val(e.pos.x);
+        h.val(e.pos.z);
+        h.val(e.hp);
+        h.val(static_cast<uint32_t>(e.state));
+        h.val(e.alive ? 1 : 0);
+    }
+    h.val(static_cast<uint32_t>(villagers_.size()));
+    for (const Villager& v : villagers_) {
+        h.val(v.pos.x);
+        h.val(v.pos.z);
+        h.val(v.hp);
+        h.val(v.loyalty);
+        h.val(v.hungry ? 1 : 0);
+        h.val(v.wounded ? 1 : 0);
+        h.val(v.unpaid ? 1 : 0);
+        h.val(static_cast<uint32_t>(v.role));
+    }
+    h.val(world_.propCount());
+    h.val(static_cast<uint32_t>(world_.loadedChunks()));
+    return h.finish();
 }
 
 void Game::updateCamera(float dt, const InputFrame& in, D2 aimPoint) {

@@ -1,0 +1,50 @@
+{
+  "seed": 20261224,
+  "regions": [
+    {
+      "name": "Liu Village",
+      "adjacent": ["Green Rock City"],
+      "initial": { "wood": 40, "food": 60, "stone": 40, "gold": 300 },
+      "prices": { "wood": 8, "food": 5, "stone": 6, "gold": 1 },
+      "npcs": [
+        { "name": "Fang",       "job": "woodcutter", "x": 12, "y": 34, "gold": 40 },
+        { "name": "Liu Yan",    "job": "farmer",     "x": 22, "y": 18, "gold": 30 },
+        { "name": "Liu Qin",    "job": "farmer",     "x": 25, "y": 20, "gold": 25 },
+        { "name": "Mo",         "job": "farmer",     "x": 28, "y": 15, "gold": 22 },
+        { "name": "Bai",        "job": "farmer",     "x": 16, "y": 30, "gold": 27 },
+        { "name": "Shan",       "job": "quarryman",  "x": 55, "y": 60, "gold": 35 },
+        { "name": "Gu Ban",     "job": "carpenter",  "x": 14, "y": 38, "gold": 45 },
+        { "name": "Bai Shop",   "job": "merchant",   "x": 40, "y": 42, "gold": 200 },
+        { "name": "Tie",        "job": "guard",      "x": 18, "y": 38, "gold": 50 },
+        { "name": "Elder Liu",  "job": "elder",      "x": 40, "y": 30, "gold": 120 },
+        { "name": "Little Mei", "job": "villager",   "x": 38, "y": 44, "gold": 12 }
+      ],
+      "buildings": [
+        { "name": "Mill Roof", "reqWood": 1, "reqStone": 0, "baseProgress": 150, "progress": 7000 }
+      ]
+    },
+    {
+      "name": "Green Rock City",
+      "initial": { "wood": 0, "food": 200, "stone": 80, "gold": 1500 },
+      "prices": { "wood": 10, "food": 6, "stone": 8, "gold": 1 },
+      "npcs": [
+        { "name": "Jin",       "job": "merchant",  "x": 50, "y": 50, "gold": 800 },
+        { "name": "Hua",       "job": "merchant",  "x": 54, "y": 48, "gold": 650 },
+        { "name": "Stone",     "job": "guard",     "x": 45, "y": 55, "gold": 60 },
+        { "name": "Iron",      "job": "guard",     "x": 58, "y": 52, "gold": 55 },
+        { "name": "Zhou",      "job": "quarryman", "x": 70, "y": 70, "gold": 90 },
+        { "name": "Master Wu", "job": "quarryman", "x": 48, "y": 44, "gold": 110 },
+        { "name": "Wei",       "job": "farmer",    "x": 30, "y": 40, "gold": 30 },
+        { "name": "Little An", "job": "farmer",    "x": 52, "y": 54, "gold": 28 },
+        { "name": "Han",       "job": "elder",     "x": 50, "y": 52, "gold": 300 }
+      ],
+      "buildings": [
+        { "name": "South Wall Repair", "reqWood": 3, "reqStone": 2, "baseProgress": 250, "progress": 3500 }
+      ]
+    }
+  ],
+  "tradeRoutes": [
+    { "from": "Liu Village", "to": "Green Rock City", "res": "wood", "qty": 3, "reserve": 20, "price": 8 }
+  ],
+  "player": { "name": "You", "region": "Liu Village", "x": 40, "y": 40, "gold": 500 }
+}
