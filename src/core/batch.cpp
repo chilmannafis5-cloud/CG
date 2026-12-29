@@ -141,19 +141,6 @@ void Painter::ellipse(V2 c, float rx, float ry, Color col, int segments) {
     }
 }
 
-void Painter::ring(V2 c, float r0, float r1, float a0, float a1, Color col, int segments) {
-    if (r1 <= r0 || a1 <= a0) return;
-    segments = std::max(segments, std::min(72, static_cast<int>(r1 * 1.15f)));
-    segments = std::max(2, segments);
-    for (int i = 0; i < segments; ++i) {
-        const float t0 = a0 + (a1 - a0) * static_cast<float>(i) / static_cast<float>(segments);
-        const float t1 = a0 + (a1 - a0) * static_cast<float>(i + 1) / static_cast<float>(segments);
-        const V2 d0 = fromAngle(t0);
-        const V2 d1 = fromAngle(t1);
-        quad(c + d0 * r0, c + d1 * r0, c + d1 * r1, c + d0 * r1, col);
-    }
-}
-
 void Painter::arc(V2 c, float radius, float a0, float a1, float thick, Color col, int segments) {
     if (a1 <= a0 || radius <= 0.0f) return;
     segments = std::max(segments, std::min(72, static_cast<int>(radius * 1.15f)));

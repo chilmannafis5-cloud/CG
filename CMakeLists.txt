@@ -17,7 +17,6 @@ find_package(raylib REQUIRED)
 set(REVEREND_SOURCES
     src/main.cpp
     src/core/batch.cpp
-    src/core/camera.cpp
     src/core/audio.cpp
     src/world/world.cpp
     src/world/world_render.cpp

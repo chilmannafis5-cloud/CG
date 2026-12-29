@@ -121,19 +121,6 @@ struct IsoCamera {
         };
     }
 
-    V2 projectRel(double rx, double rz, double wy = 0.0) const {
-        const double c = std::cos(static_cast<double>(yaw));
-        const double sn = std::sin(static_cast<double>(yaw));
-        const double vx = rx * c - rz * sn;
-        const double vz = rx * sn + rz * c;
-        const float s = pxPerUnit();
-        return {
-            viewW * 0.5f + static_cast<float>(vx - vz) * ISO_X * s + shakeOffset.x,
-            viewH * 0.5f + static_cast<float>(vx + vz) * ISO_Y * s -
-                (static_cast<float>(wy) - focusY) * s + shakeOffset.y,
-        };
-    }
-
     // Inverse projection for picking: screen pixels -> ground point at height wy.
     D2 groundAt(V2 screen, double wy = 0.0) const {
         const float s = pxPerUnit();

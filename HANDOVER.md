@@ -58,7 +58,7 @@ src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier help
 src/core/theme.hpp          palette `re::pal` ("Vector Manim": ink, parchment, gold,
                             cinnabar, jade, moon, soil, wood, water)
 src/core/batch.hpp/.cpp     `Painter` - batched rlgl triangles (the only world renderer)
-src/core/camera.hpp/.cpp    `IsoCamera` - 2:1 diamond projection, floating origin
+src/core/camera.hpp         `IsoCamera` - 2:1 diamond projection, floating origin
                             (double-precision world, camera-relative float output),
                             locked (ARPG) / free (RTS) behaviours, zoom clamps
 src/core/audio.hpp/.cpp     procedural PCM synthesis + `Sfx` enum (skipped headless)
@@ -116,7 +116,7 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
     gait, role, seed); the puppet is derived from those numbers each frame, with no clips,
     sprites or skeletons. Wandering is deterministic (per-villager LCG seeded at spawn).
 11. **View rotation lives in `IsoCamera::yaw`.** Every consumer must go through the camera:
-    `project`/`projectRel` rotate into view space, `groundAt` inverts it for picking, and
+    `project` rotates into view space, `groundAt` inverts it for picking, and
     `screenDirToWorld` is now a member (WASD stays screen-relative after rotating). Never
     hand-roll the iso projection elsewhere.
 12. **Adaptive tessellation** in `Painter::circle/ellipse/ring/arc`: segment counts grow
