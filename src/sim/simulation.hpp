@@ -21,6 +21,7 @@
 #include "core/simhash.hpp"
 #include "core/theme.hpp"
 #include "sim/cultivation.hpp"
+#include "sim/forensics.hpp"
 #include "world/nav.hpp"
 #include "world/world.hpp"
 
@@ -365,6 +366,14 @@ public:
     void debugEquipModule(const EquipmentModule& mod);
     bool debugUnequipModule(uint32_t moduleId);
     bool debugSetModuleActive(uint32_t moduleId, bool active);
+    const TraceLedger& debugTraceLedger() const { return traceLedger_; }
+    const RumorNetwork& debugRumorNetwork() const { return rumorNet_; }
+    const InvestigatorReport& debugInvestigator() const { return investigator_; }
+    int debugApplyConcealment(D2 center, double radius, uint32_t channels, int rank);
+    std::vector<TraceHit> debugRunTrackerQuery(D2 origin, double range, uint32_t channels,
+                                               int trackerRank) const;
+    int debugShareRumors(uint32_t speakerSeed, uint32_t listenerSeed);
+    InvestigatorReport debugRunInvestigatorSweep(D2 origin, double range, int trackerRank);
     int debugEnemyCount() const { return static_cast<int>(enemies_.size()); }
     int debugPickupCount() const { return static_cast<int>(pickups_.size()); }
     int debugStones() const { return stones_; }
@@ -465,6 +474,10 @@ protected:
     void killVillager(Villager& v, bool byPlayer);
     void spawnEnemyAt(D2 pos, int variant, bool tide = false, int rank = 1);
     void refreshPlayerLoadout();
+    double simDayTime() const {
+        return static_cast<double>(dayNumber_ - 1) + static_cast<double>(dayClock_) / 24.0;
+    }
+    InvestigatorReport runInvestigatorSweep(D2 origin, double range, int trackerRank);
     void startWolfTide();
     void endWolfTide();
     void setVillageGates(bool closed);
@@ -541,6 +554,10 @@ protected:
     int tideWounds_ = 0;
     int tideKills0_ = 0;
     bool gatesClosed_ = false;
+
+    TraceLedger traceLedger_;
+    RumorNetwork rumorNet_;
+    InvestigatorReport investigator_;
 
     std::vector<Enemy> enemies_;
     uint32_t nextEnemyUid_ = 1;

@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (Phase 3.5b complete — classless equipment/Gu/apparatus capacity & qualitative Rank 1–5 perception gulf adapted from `Ve-eng`; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (Phase 3.6 complete — forensic trace ledger, mandatory Tamper scars, rank-gated countermeasures, epistemic rumor network, & evidence-based investigator sweep adapted from `Ve-eng`; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -50,13 +50,13 @@ Current verification status:
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **115 passed, 0 failed** (sim + DS2 feel + classless loadout/Rank 1–5 + Lumberjack chain + True 3D Witness TPP) |
+| `reverend_engine.exe --smoke` | **121 passed, 0 failed** (sim + forensics/rumors + DS2 feel + classless loadout/Rank 1–5 + Lumberjack chain + True 3D Witness TPP) |
 | `build.bat capture` | **10 saved, 0 failed** (True 3D Witness TPP) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `896cd8acfe16160d`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.5a `4ef5ff3`, uncontended) | **11 passed, 0 failed** (`720p p50=5.22/p95=8.08/max=11.66 ms`, `1080p p50=7.90/p95=11.95/max=29.51 ms`, `P8 max=11.59 ms`, `P10 drift=-14.7%`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.5b, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** (`p50=7.29/p95=14.55/max=48.35 ms`; `720p p50=5.06/p95=12.19/max=32.70 ms`, `P8 max=11.68 ms`, `P10 drift=-2.2%`) while 30 `waterfox` processes (~3,659.5 MB RAM, owner core-movement research) were active. Uncontended re-confirmation pending. |
-| `reverend_engine.exe --soak 3` (Phase 3.5b) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0x0276869b09656b54`**, 23 villagers, 56 buildings, `201.6 s`) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `7dfbb8916571e410`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.5b `6704c60`, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** (`max=48.35 ms`) while 30 `waterfox` processes (~3,659.5 MB RAM, owner core-movement research) were active. Superseded by Phase 3.6 `11/0` below. |
+| `reverend_engine.exe --probe-witness` (Phase 3.6) | **11 passed, 0 failed** (`720p p50=4.95/p95=7.63/max=11.98 ms`, `1080p p50=7.20/p95=10.79/max=18.16 ms`, `P8 max=8.18 ms`, `P10 drift=-24.5%`) |
+| `reverend_engine.exe --soak 3` (Phase 3.6) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xce4b129f1286e27f`**, 23 villagers, 56 buildings, `207.3 s`) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
@@ -100,8 +100,9 @@ src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smok
                             --capture <dir>, --soak [days], --probe-camera-independence,
                             --test-proof-slice, --witness-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 115-check deterministic sim + DS2 feel + loadout/Rank + Lumberjack + 3D Witness smoke
+src/verify/smoke.cpp        runSmoke: 121-check deterministic sim + forensics + DS2 + loadout/Rank + Lumberjack + 3D Witness smoke
 src/sim/cultivation.hpp     classless LoadoutProfile, apparatus limits & TierPerception (Rank 1–5 gulf)
+src/sim/forensics.hpp       TraceLedger (Tamper scars), RumorNetwork & InvestigatorReport
 src/verify/capture.cpp      runCapture: 10 named True 3D Witness TPP screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks on Simulation
 src/verify/probe_camind.cpp runProbeCameraIndependence: Probe 9 (WitnessCamera, 25k steps)
@@ -298,15 +299,18 @@ Next, in the revised order:
      canonical `F` lock-on with 3D diamond reticle). Verified `smoke 109/0`, `slice 11/0`,
      `probe-camind 7/0` (`fc48b2314d4b127a`), `capture 10/0`, `soak 3 8/0`
      (`0x21ca84c324faa1b2`), `probe-witness 11/0`.
-   - **3.5b (this commit):** classless equipment/Gu/apparatus capacity & qualitative
+   - **3.5b (`6704c60`):** classless equipment/Gu/apparatus capacity & qualitative
      Rank 1–5 perception gulf (`src/sim/cultivation.hpp`, adapted from `Ve-eng`
      `ability_system.hpp`). Verified `smoke 115/0`, `slice 11/0`, `probe-camind 7/0`
      (`896cd8acfe16160d`), `capture 10/0`, `soak 3 8/0` (`0x0276869b09656b54`),
      `probe-witness 10/1` (`7c` max spike under 30 `waterfox` processes ~3.66 GB RAM).
-   - **3.6 (next):** investigation, multi-channel trace ledger (`Physical`, `Scent`,
-     `Metaphysical`, `Corpse`, `Tamper` scar), countermeasures, & epistemic NPC rumor
-     network (adapted from `Ve-eng` `forensics.hpp`).
-   - **3.7:** character creation + innate aptitude (`docs/DESIGN.md §12`), dynamic
+   - **3.6 (this commit):** investigation, multi-channel trace ledger (`Physical`, `Scent`,
+     `Metaphysical`, `Corpse`, mandatory `Tamper` scar), rank-gated countermeasures,
+     epistemic NPC rumor network, & evidence-based investigator sweep
+     (`src/sim/forensics.hpp`, adapted from `Ve-eng` `forensics.hpp`). Verified
+     `smoke 121/0`, `slice 11/0`, `probe-camind 7/0` (`7dfbb8916571e410`), `capture 10/0`,
+     `soak 3 8/0` (`0xce4b129f1286e27f`), `probe-witness 11/0`.
+   - **3.7 (next):** character creation + innate aptitude (`docs/DESIGN.md §12`), dynamic
      `NavGrid` gate masks + off-mesh links & binary snapshot save/load (`Ve-eng`).
    - **Phase 4:** dark-xianxia visual & 3D world upgrade (adapted from `ENGGINE--` V.1:
      `material_baker`, `mesh_builder`, `equation_light` + ACES Post-FX over Early-Z,
@@ -324,9 +328,8 @@ cmd /c build.bat probe-witness
 cmd /c build.bat soak 15
 ```
 
-Expected: smoke `115/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
-(`896cd8acfe16160d`), probe-witness `11/0` (uncontended; see Section 2 note on `Probe 7c`
-under background `waterfox` research load), soak 3 `8/0` (`0x0276869b09656b54`).
+Expected: smoke `121/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
+(`7dfbb8916571e410`), probe-witness `11/0`, soak 3 `8/0` (`0xce4b129f1286e27f`).
 
 ---
 

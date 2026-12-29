@@ -483,7 +483,173 @@ int runSmoke() {
                  "advancing to Rank 3 clears aura pressure and restores full damage (p=" +
                      std::to_string(r3Pressure) + " deal=" + std::to_string(equalDmgDealt) + ")");
 
-        // Reset cleanly back to Rank 1 starter state before Village checks.
+        // Reset cleanly back to Rank 1 starter state before Forensics checks.
+        s.beginRun();
+    }
+
+    // --- Forensics, Tamper Scars & Epistemic Rumor Network (Phase 3.6) ------
+    {
+        // 1. Moonlight Gu cast leaves a Metaphysical trace detectable by tracker.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        SimCommand castTrace;
+        castTrace.hasAim = true;
+        castTrace.aimPoint = {5.0, 2.6};
+        castTrace.castPressed = true;
+        s.step(castTrace);
+        const auto metaHits = sim.debugRunTrackerQuery(
+            {-0.6, 2.6}, 20.0, static_cast<uint32_t>(re::TraceChannel::Metaphysical), 2);
+        ck.check(!metaHits.empty() && metaHits[0].actorId == re::kPlayerActorId,
+                 "Moonlight Gu cast emits Metaphysical trace for trackers");
+
+        // 2. Isolated murder leaves Corpse|Physical|Scent traces with zero omniscient witnesses.
+        s.beginRun();
+        sim.debugClearEnemies();
+        sim.debugSetClock(12.0f);
+        sim.debugFastForwardVillage(2.0f);
+        const D2 ljPos0 = sim.debugLumberjackPos();
+        for (int attempt = 0; attempt < 5 && sim.debugLumberjackAlive(); ++attempt) {
+            const D2 lp = sim.debugLumberjackPos();
+            sim.debugTeleportPlayer(lp.x - 1.1, lp.z);
+            sim.debugRestorePlayer();
+            SimCommand sl;
+            sl.hasAim = true;
+            sl.aimPoint = lp;
+            sl.attackPressed = true;
+            s.step(sl);
+            s.idle(24);
+        }
+        const auto murderHits = sim.debugRunTrackerQuery(
+            ljPos0, 12.0,
+            re::TraceChannel::Corpse | re::TraceChannel::Physical | re::TraceChannel::Scent, 2);
+        ck.check(!sim.debugLumberjackAlive() && !murderHits.empty() &&
+                     sim.debugRumorNetwork().beliefCount() == 0u,
+                 "isolated lumberjack murder emits traces with zero omniscient witnesses");
+
+        // 3. Channel-specific concealment suppresses Physical|Scent, preserves Corpse, emits Tamper scar.
+        const int suppressed1 = sim.debugApplyConcealment(
+            ljPos0, 8.0, re::TraceChannel::Physical | re::TraceChannel::Scent, 1);
+        const auto psAfter = sim.debugRunTrackerQuery(
+            ljPos0, 12.0, re::TraceChannel::Physical | re::TraceChannel::Scent, 2);
+        const auto corpseAfter = sim.debugRunTrackerQuery(
+            ljPos0, 12.0, static_cast<uint32_t>(re::TraceChannel::Corpse), 2);
+        const auto tamperAfter = sim.debugRunTrackerQuery(
+            ljPos0, 12.0, static_cast<uint32_t>(re::TraceChannel::Tamper), 2);
+        ck.check(suppressed1 > 0 && psAfter.empty() && !corpseAfter.empty() &&
+                     !tamperAfter.empty(),
+                 "concealment clears targeted channels, preserves Corpse, leaves Tamper scar");
+
+        // 4. Higher-rank trace resists weaker concealment until matched rank is applied.
+        sim.debugSetPlayerRank(3);
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(0.0, 2.6);
+        SimCommand r3Cast;
+        r3Cast.hasAim = true;
+        r3Cast.aimPoint = {6.0, 2.6};
+        r3Cast.castPressed = true;
+        s.step(r3Cast);
+        const int weakClear = sim.debugApplyConcealment(
+            {0.0, 2.6}, 8.0, static_cast<uint32_t>(re::TraceChannel::Metaphysical), 1);
+        const auto stillThere = sim.debugRunTrackerQuery(
+            {0.0, 2.6}, 12.0, static_cast<uint32_t>(re::TraceChannel::Metaphysical), 3);
+        const int strongClear = sim.debugApplyConcealment(
+            {0.0, 2.6}, 8.0, static_cast<uint32_t>(re::TraceChannel::Metaphysical), 3);
+        const auto goneNow = sim.debugRunTrackerQuery(
+            {0.0, 2.6}, 12.0, static_cast<uint32_t>(re::TraceChannel::Metaphysical), 3);
+        ck.check(weakClear == 0 && !stillThere.empty() && strongClear > 0 && goneNow.empty(),
+                 "Rank 3 trace resists Rank 1 concealment and yields to Rank 3");
+
+        // 5. Epistemic witness belief + hop-attenuated rumor sharing + dialogue reflection.
+        s.beginRun();
+        sim.debugClearEnemies();
+        sim.debugSetGranaryGrain(60);
+        sim.debugSetTreasuryStones(12);
+        sim.debugSetClock(12.0f);
+        sim.debugFastForwardVillage(2.0f);
+        int victimIdx = -1, witnessIdx = -1, distantIdx = -1;
+        const auto& vs = sim.debugVillagers();
+        for (int i = 0; i < static_cast<int>(vs.size()) && victimIdx < 0; ++i) {
+            const re::Villager& a = vs[static_cast<size_t>(i)];
+            if (!a.alive || a.inside || a.merchant ||
+                a.role == static_cast<uint8_t>(re::VillagerRole::Lumberjack)) {
+                continue;
+            }
+            for (int j = 0; j < static_cast<int>(vs.size()); ++j) {
+                if (j == i) continue;
+                const re::Villager& b = vs[static_cast<size_t>(j)];
+                if (!b.alive || b.inside || b.merchant) continue;
+                if (re::ddist(a.pos, b.pos) <= 12.0 &&
+                    re::ddist(b.pos, sim.debugMerchantPos()) > 3.5 &&
+                    re::ddist(b.pos, D2{ALTAR_X, ALTAR_Z}) > 5.0 &&
+                    re::ddist(b.pos, sim.debugPavilionDoor()) > 5.0) {
+                    victimIdx = i;
+                    witnessIdx = j;
+                    break;
+                }
+            }
+        }
+        if (victimIdx >= 0) {
+            for (int k = 0; k < static_cast<int>(vs.size()); ++k) {
+                if (k == victimIdx || k == witnessIdx) continue;
+                const re::Villager& c = vs[static_cast<size_t>(k)];
+                if (c.alive && re::ddist(vs[static_cast<size_t>(victimIdx)].pos, c.pos) > 20.0) {
+                    distantIdx = k;
+                    break;
+                }
+            }
+        }
+        bool rumorOk = false;
+        bool witnessLineOk = false;
+        if (victimIdx >= 0 && witnessIdx >= 0 && distantIdx >= 0) {
+            const uint32_t witSeed = vs[static_cast<size_t>(witnessIdx)].seed;
+            const uint32_t distSeed = vs[static_cast<size_t>(distantIdx)].seed;
+            for (int attempt = 0; attempt < 5 && vs[static_cast<size_t>(victimIdx)].alive; ++attempt) {
+                const D2 vp = vs[static_cast<size_t>(victimIdx)].pos;
+                sim.debugTeleportPlayer(vp.x - 1.1, vp.z);
+                sim.debugRestorePlayer();
+                SimCommand sl;
+                sl.hasAim = true;
+                sl.aimPoint = vp;
+                sl.attackPressed = true;
+                s.step(sl);
+                s.idle(24);
+            }
+            re::AgentBelief bWit, bDistBefore, bDistAfter;
+            const bool hasWit =
+                sim.debugRumorNetwork().strongestBelief(witSeed, re::kPlayerActorId, bWit);
+            const bool hasDistBefore =
+                sim.debugRumorNetwork().strongestBelief(distSeed, re::kPlayerActorId, bDistBefore);
+            const int shared = sim.debugShareRumors(witSeed, distSeed);
+            const bool hasDistAfter =
+                sim.debugRumorNetwork().strongestBelief(distSeed, re::kPlayerActorId, bDistAfter);
+            rumorOk = hasWit && bWit.hops == 0u && bWit.confidence > 0.85f &&
+                      !hasDistBefore && shared > 0 && hasDistAfter &&
+                      bDistAfter.hops == 1u && bDistAfter.confidence < bWit.confidence;
+
+            const D2 wp = vs[static_cast<size_t>(witnessIdx)].pos;
+            sim.debugTeleportPlayer(wp.x + 0.6, wp.z + 0.4);
+            s.idle(2);
+            SimCommand talk;
+            talk.interactPressed = true;
+            s.step(talk);
+            witnessLineOk =
+                sim.debugLastSpeech().find("blood on your hands") != std::string::npos;
+        }
+        ck.check(rumorOk && witnessLineOk,
+                 "epistemic witness forms direct belief, shares attenuated rumor, and speaks warning");
+
+        // 6. Evidence-based Investigator Sweep aggregates ledger + tamper scars + witness rumors.
+        sim.debugApplyConcealment(vs[static_cast<size_t>(victimIdx >= 0 ? victimIdx : 0)].pos,
+                                  6.0, static_cast<uint32_t>(re::TraceChannel::Physical), 1);
+        const re::InvestigatorReport rep =
+            sim.debugRunInvestigatorSweep({0.0, 0.0}, 180.0, 2);
+        ck.check(rep.dispatched && rep.traceHits > 0 && rep.tamperHits > 0 &&
+                     rep.suspectedActorId == re::kPlayerActorId && rep.suspicion > 0.5f,
+                 "investigator sweep builds suspicion from traces, tamper scars, and witnesses (susp=" +
+                     std::to_string(rep.suspicion) + ")");
+
+        // Clean reset before Village checks.
         s.beginRun();
     }
 

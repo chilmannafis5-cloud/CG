@@ -111,6 +111,9 @@ void Simulation::resetTitle() {
     tideWounds_ = 0;
     tideKills0_ = 0;
     gatesClosed_ = false;
+    traceLedger_.clear();
+    rumorNet_.clear();
+    investigator_ = InvestigatorReport{};
     enemies_.clear();
     nextEnemyUid_ = 1;
     lockedEnemyUid_ = 0;
@@ -174,6 +177,9 @@ void Simulation::beginRun() {
     state_ = ScreenState::Playing;
     dayClock_ = 7.0f;
     dayNumber_ = 1;
+    traceLedger_.clear();
+    rumorNet_.clear();
+    investigator_ = InvestigatorReport{};
     simSched_ = SimScheduler{};
 
     // --- register deterministic simulation systems in fixed order -------------
@@ -495,6 +501,14 @@ uint64_t Simulation::stateHash() const {
     h.val(timberStock_);
     h.val(barricadeIntegrity_);
     h.val(villageDesperate_ ? 1 : 0);
+    traceLedger_.hashInto(h);
+    rumorNet_.hashInto(h);
+    h.val(investigator_.dispatched ? 1 : 0);
+    h.val(investigator_.investigatorRank);
+    h.val(investigator_.suspectedActorId);
+    h.val(investigator_.traceHits);
+    h.val(investigator_.tamperHits);
+    h.val(investigator_.suspicion);
 
     // World props + order-independent hash of loaded chunk key set.
     h.val(world_.propCount());
@@ -921,6 +935,9 @@ void Simulation::doCast(D2 aimPoint, bool announceMistake) {
     pl.attackDir = dangle(dir);
     pl.facing = pl.attackDir;
     ++casts_;
+    traceLedger_.emit(kPlayerActorId, pl.pos, simDayTime(),
+                      static_cast<uint32_t>(TraceChannel::Metaphysical),
+                      pl.cultivationRank, pathTag("moon"), 0.9f, 0.20f);
 
     const D2 hand{pl.pos.x + dir.x * 0.75, pl.pos.z + dir.z * 0.75};
     addRing(hand, 0.12f, 1.05f, 0.36f, 0.0f, fade(pal::Moon, 0.85f), 0.055f, 0.8);
@@ -1362,36 +1379,45 @@ void Simulation::tryInteract() {
                 line = "\"Let me rest - the beasts were inside the walls.\"";
             } else if (v.unpaid) {
                 line = "\"No wage, no watch. Let the wolves have the towers.\"";
-            } else if (!debugLumberjackAlive() && timberStock_ == 0) {
-                line = "\"The woodcutter is gone, and the timber sheds stand empty.\"";
-            } else if (barricadeIntegrity_ < 60) {
-                line = "\"The barricades are splintered. Without timber, the next tide walks right in.\"";
-            } else if (v.loyalty > 0.5f) {
-                line = "\"The clan has been good to us. We hold.\"";
-            } else if (v.loyalty < -0.4f) {
-                line = "\"The clan forgets its people, Fang Yuan.\"";
-            } else if (v.merchant && v.playerOpinion > 0.3f) {
-                line = "\"A regular customer! Come, look.\"";
             } else {
-                switch (static_cast<VillagerRole>(v.role)) {
-                    case VillagerRole::Farmer:
-                        line = "\"The soil is kind. The grain will hold.\"";
-                        break;
-                    case VillagerRole::Guard:
-                        line = "\"The gates hold and the towers are manned.\"";
-                        break;
-                    case VillagerRole::Student:
-                        line = "\"The elder says I must train my aperture.\"";
-                        break;
-                    case VillagerRole::Elder:
-                        line = "\"Five hundred years, and the mountain remembers.\"";
-                        break;
-                    case VillagerRole::Lumberjack:
-                        line = "\"Timber keeps the hearths lit and the barricades whole.\"";
-                        break;
-                    default:
-                        line = "\"Wine, tools, Gu - ask and I may have it.\"";
-                        break;
+                AgentBelief b;
+                const bool hasMurderBelief =
+                    rumorNet_.strongestBelief(v.seed, kPlayerActorId, b) && b.confidence >= 0.45f;
+                if (hasMurderBelief) {
+                    line = (b.hops == 0u)
+                               ? "\"I saw blood on your hands. Stay back.\""
+                               : "\"Word is spreading through the village - someone was slain.\"";
+                } else if (!debugLumberjackAlive() && timberStock_ == 0) {
+                    line = "\"The woodcutter is gone, and the timber sheds stand empty.\"";
+                } else if (barricadeIntegrity_ < 60) {
+                    line = "\"The barricades are splintered. Without timber, the next tide walks right in.\"";
+                } else if (v.loyalty > 0.5f) {
+                    line = "\"The clan has been good to us. We hold.\"";
+                } else if (v.loyalty < -0.4f) {
+                    line = "\"The clan forgets its people, Fang Yuan.\"";
+                } else if (v.merchant && v.playerOpinion > 0.3f) {
+                    line = "\"A regular customer! Come, look.\"";
+                } else {
+                    switch (static_cast<VillagerRole>(v.role)) {
+                        case VillagerRole::Farmer:
+                            line = "\"The soil is kind. The grain will hold.\"";
+                            break;
+                        case VillagerRole::Guard:
+                            line = "\"The gates hold and the towers are manned.\"";
+                            break;
+                        case VillagerRole::Student:
+                            line = "\"The elder says I must train my aperture.\"";
+                            break;
+                        case VillagerRole::Elder:
+                            line = "\"Five hundred years, and the mountain remembers.\"";
+                            break;
+                        case VillagerRole::Lumberjack:
+                            line = "\"Timber keeps the hearths lit and the barricades whole.\"";
+                            break;
+                        default:
+                            line = "\"Wine, tools, Gu - ask and I may have it.\"";
+                            break;
+                    }
                 }
             }
             v.speech = line;

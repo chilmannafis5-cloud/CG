@@ -338,6 +338,25 @@ void Simulation::updateResources(float dt) {
                 timberStock_ = std::min(TIMBER_CAP, timberStock_ + loggers * TIMBER_PER_LUMBERJACK);
             }
             villageDesperate_ = (barricadeIntegrity_ == 0 && timberStock_ == 0);
+            // Forensics & rumors decay daily; dead villagers or scars draw investigators.
+            traceLedger_.decayAll(1.0);
+            rumorNet_.decayBeliefs(1.0);
+            int deadCount = 0;
+            for (const Villager& v : villagers_) {
+                if (!v.alive) ++deadCount;
+            }
+            bool hasMajorTrace = false;
+            for (const WorldTrace& t : traceLedger_.traces()) {
+                if (t.suppressed) continue;
+                const uint32_t major = TraceChannel::Corpse | TraceChannel::Tamper;
+                if ((t.channels & major) != 0u) {
+                    hasMajorTrace = true;
+                    break;
+                }
+            }
+            if (deadCount > 0 || hasMajorTrace) {
+                investigator_ = runInvestigatorSweep({0.0, 0.0}, 180.0, deadCount >= 3 ? 3 : 2);
+            }
         } else if (phase == DayPhase::Night) {
             // Gate policy first: paid guards bar the gates at nightfall. Unpaid
             // guards leave the village open. If a wolf tide then breaches broken
@@ -686,12 +705,17 @@ void Simulation::updateVillagers(float dt) {
             const D2 d{b.pos.x - a.pos.x, b.pos.z - a.pos.z};
             const float len = dlen(d);
 
-            // Shared idle time at dusk warms mutual opinion.
+            // Shared idle time at dusk warms mutual opinion and spreads rumors.
             if (phase == DayPhase::Dusk && len < 3.2f && !a.walking && !b.walking) {
                 const size_t n = villagers_.size();
                 const float warm = dt * 0.012f;
                 bonds_[i * n + j] = clampf(bonds_[i * n + j] + warm, -1.0f, 1.0f);
                 bonds_[j * n + i] = clampf(bonds_[j * n + i] + warm, -1.0f, 1.0f);
+                if (rumorNet_.beliefCount() > 0u) {
+                    const double dayNow = simDayTime();
+                    rumorNet_.shareBetween(a.seed, b.seed, dayNow);
+                    rumorNet_.shareBetween(b.seed, a.seed, dayNow);
+                }
             }
 
             const float minLen = 0.52f;
@@ -760,6 +784,22 @@ void Simulation::killVillager(Villager& v, bool byPlayer) {
     v.speech.clear();
     v.speechT = 0.0f;
     if (wolfTide_) ++tideWounds_;
+
+    // Emit physical/scent/corpse traces and record ONLY local witness observations.
+    const uint32_t killerId = byPlayer ? kPlayerActorId : 0u;
+    const int killerRank = byPlayer ? player_.cultivationRank : 1;
+    const double dayNow = simDayTime();
+    traceLedger_.emit(killerId, v.pos, dayNow,
+                      TraceChannel::Corpse | TraceChannel::Physical | TraceChannel::Scent,
+                      killerRank, pathTag("murder"), 1.6f, 0.08f);
+    for (const Villager& w : villagers_) {
+        if (&w == &v || !w.alive || w.inside) continue;
+        if (ddist(w.pos, v.pos) <= 14.0) {
+            rumorNet_.recordObservation(w.seed, killerId, pathTag("killed_villager"),
+                                        v.pos, 0.92f, dayNow);
+        }
+    }
+
     addRing(v.pos, 0.2f, 1.4f, 0.45f, 0.0f, fade(pal::Cinnabar, 0.78f), 0.06f, 0.07);
     addParticles(v.pos, 0.9, 14, pal::Cinnabar, 3.0f, 0.55f, 0.06f, 6.0f, 1.6f);
     emitSfx(Sfx::Hurt, 0.85f, 0.72f);
@@ -861,6 +901,69 @@ D2 Simulation::debugLumberjackPos() const {
         if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack)) return v.pos;
     }
     return {0.0, 0.0};
+}
+
+int Simulation::debugApplyConcealment(D2 center, double radius, uint32_t channels, int rank) {
+    return traceLedger_.applyCountermeasure(kPlayerActorId, center, radius, channels,
+                                            rank, simDayTime(), pathTag("conceal"));
+}
+
+std::vector<TraceHit> Simulation::debugRunTrackerQuery(D2 origin, double range, uint32_t channels,
+                                                       int trackerRank) const {
+    return traceLedger_.queryTracker(origin, range, channels, trackerRank);
+}
+
+int Simulation::debugShareRumors(uint32_t speakerSeed, uint32_t listenerSeed) {
+    return rumorNet_.shareBetween(speakerSeed, listenerSeed, simDayTime());
+}
+
+InvestigatorReport Simulation::runInvestigatorSweep(D2 origin, double range, int trackerRank) {
+    InvestigatorReport rep;
+    rep.investigatorRank = std::clamp(trackerRank, 1, 5);
+    const uint32_t allChannels = TraceChannel::Physical | TraceChannel::Scent |
+                                 TraceChannel::Metaphysical | TraceChannel::Corpse |
+                                 TraceChannel::Tamper;
+    const std::vector<TraceHit> hits =
+        traceLedger_.queryTracker(origin, range, allChannels, rep.investigatorRank);
+
+    float traceSignal = 0.0f;
+    float bestActorSignal = 0.0f;
+    for (const TraceHit& h : hits) {
+        if ((h.matchedChannels & static_cast<uint32_t>(TraceChannel::Tamper)) != 0u) {
+            ++rep.tamperHits;
+        } else {
+            ++rep.traceHits;
+        }
+        traceSignal += h.signal;
+        if (h.actorId != 0u && h.signal > bestActorSignal) {
+            bestActorSignal = h.signal;
+            rep.suspectedActorId = h.actorId;
+            rep.lastTrackedPos = h.pos;
+        }
+    }
+
+    float maxWitnessConf = 0.0f;
+    for (const Villager& v : villagers_) {
+        if (!v.alive || ddist(v.pos, origin) > range) continue;
+        AgentBelief b;
+        if (rumorNet_.strongestBelief(v.seed, kPlayerActorId, b) && b.confidence > maxWitnessConf) {
+            maxWitnessConf = b.confidence;
+            if (rep.suspectedActorId == 0u) {
+                rep.suspectedActorId = kPlayerActorId;
+                rep.lastTrackedPos = b.location;
+            }
+        }
+    }
+
+    rep.suspicion = clamp01(traceSignal * 0.25f + static_cast<float>(rep.tamperHits) * 0.22f +
+                            maxWitnessConf * 0.45f);
+    rep.dispatched = (rep.traceHits > 0 || rep.tamperHits > 0 || maxWitnessConf >= 0.45f);
+    return rep;
+}
+
+InvestigatorReport Simulation::debugRunInvestigatorSweep(D2 origin, double range, int trackerRank) {
+    investigator_ = runInvestigatorSweep(origin, range, trackerRank);
+    return investigator_;
 }
 
 void Simulation::debugSetTimberStock(int n) {
