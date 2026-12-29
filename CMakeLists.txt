@@ -29,6 +29,7 @@ set(REVEREND_SOURCES
     src/verify/smoke.cpp
     src/verify/capture.cpp
     src/verify/soak.cpp
+    src/verify/probe_camind.cpp
 )
 
 add_executable(reverend_engine ${REVEREND_SOURCES})

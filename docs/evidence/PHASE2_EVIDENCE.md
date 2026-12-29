@@ -63,7 +63,64 @@ recorded in `HANDOVER.md` and were not re-run for this docs-only commit.
 
 ---
 
-## 3. Phase 2 measurements
+## 3. Pre-measurement operational definitions (approved before Step 2.2)
 
-None yet. Probe logs, input traces, frame-time histograms, contact sheets and human review
-notes will be added here per Charter Section 5 once Candidate A work is approved.
+Recorded before any Candidate A Step 2.2 measurement begins, locking the operational
+interpretations of Charter §6 gates:
+
+- **Q1 (Framing band scope):** Interior frames count toward the `>= 90%` follow-band
+  requirement (character height `8%-16%` of viewport height). The `<= 10%` allowance covers
+  brief doorway threshold transitions or tight room-anchor fallbacks only.
+- **Q5 (Performance gate resolution):** Frame-time hard gates (`p95 <= 16.7 ms`,
+  `max <= 33.0 ms`, vsync off, post-warmup) must be measured and pass at **both `1280x720`
+  and `1920x1080`** on the pre-registered reference hardware (HP EliteBook 830 G6 / Intel UHD
+  Graphics 620).
+- **Q11 (Anchor band and low-angle definitions):**
+  - Anchor band: projected feet pixel `y / H` lies in `[0.50, 0.85]`.
+  - Routine low-angle frame: camera below subject head height, or camera pitch looking up.
+    (Per Q8, Phase 2 targets zero routine low-angle frames and zero geometry-triggered
+    low-angle beats.)
+
+---
+
+## 4. Phase 2.0b: Probe 9 — Camera Independence
+
+| Field | Value |
+|---|---|
+| Evidence file | `docs/evidence/phase2_0b_probe_camind.txt` (raw stdout + boundary grep audit) |
+| SHA256 | `A376AF52774207B68764BD289CBFF0F92AF9CF9598C4DC5BE618CAA2F96917C4` |
+| Size / lines | 1671 bytes, 41 lines |
+| Code under test | `recovery/roadmap` (base `8b67fd4` + Step 2.0b Probe 9 commit) |
+| Result | `PROBE 9 RESULT: 7 passed, 0 failed` (`PROBE_EXIT=0`) |
+| Run length | 25,000 fixed `1/60 s` steps, frozen world-space `SimCommand` trace |
+| Final state hash | `0477c3bcf952ed37` (`P1`, `P2`, `P1 repeat`, and standalone `re::Simulation` identical; `0` differing frames across all 25,000 steps) |
+| Player X range | `[-10.64, 208.98]` (east walk reached `x >= 200.0 m`) |
+| End state | `stayedPlaying=1`, `endPos=(-10.64, 17.26)`, `endHour=3`, `gatesClosed=1` |
+| Negative control | Raw screen-space `InputFrame` through adapter (`P1` vs `P2`): `firstDiffFrame=0` (of 120) — diverged as required |
+| Boundary grep audit | `BOUNDARY_AUDIT_HITS=0` (`src/sim/*`, `src/world/world.hpp`, `src/world/world.cpp`) |
+
+Coverage counters (P1, all strictly `> 0`):
+
+- `chunkLoads`: `286`
+- `chunkEvictions`: `268`
+- `spawns`: `226`
+- `enemyHits`: `417`
+- `projectileHits`: `2` (`casts=3`)
+- `dodges`: `1`
+- `moveOrdersAccepted`: `1`
+- `moveOrdersRejected`: `1`
+- `gateTransitions`: `1`
+- `propCountChanges`: `37`
+
+Regression checks run alongside Phase 2.0b:
+
+- `reverend_engine.exe --smoke`: **98 passed, 0 failed** (`SMOKE_EXIT=0`)
+- `build.bat capture`: **13 saved, 0 failed**
+
+---
+
+## 5. Phase 2.2+ Candidate A measurements
+
+None yet. Probes 1–8 and 10 logs, input traces, frame-time histograms, contact sheets, and
+human review notes will be added here per Charter Section 5 once Step 2.1 and Step 2.2 are
+authorized and measured.

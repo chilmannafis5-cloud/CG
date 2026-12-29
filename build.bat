@@ -85,5 +85,15 @@ if "%~1"=="soak" (
     popd
     exit /b %CODE%
 )
+if "%~1"=="probe-camind" (
+    pushd "%ROOT%build"
+    "%EXE%" --probe-camera-independence
+    if errorlevel 1 (
+        popd
+        exit /b 1
+    )
+    popd
+    exit /b 0
+)
 
 endlocal

@@ -11,3 +11,4 @@
 int runSmoke(re::Game& game);
 int runCapture(re::Game& game, const std::string& dir);
 int runSoak(int days);
+int runProbeCameraIndependence();

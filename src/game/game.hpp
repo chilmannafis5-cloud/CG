@@ -124,6 +124,11 @@ public:
     // debugTeleportPlayer() then debugSnapView(). Probes must NOT use this.
     void debugSetPlayer(double x, double z);
     void debugSnapView();
+    // Shell-only helpers for headless Probe 9 (Camera Independence).
+    void startRunHeadless();
+    void setCameraPolicy(CameraMode mode, float viewW, float viewH, D2 rtsCenter, float yawRad,
+                         float zoom);
+    void stepCanonical(float dt, const SimCommand& cmd, const InputFrame& viewInput = InputFrame{});
     CameraMode debugCameraMode() const { return cameraMode_; }
     float debugCameraYaw() const { return cam_.yaw; }
     float debugZoom() const { return cam_.targetZoom; }

@@ -373,4 +373,34 @@ void Game::debugSetPlayer(double x, double z) {
     debugSnapView();
 }
 
+void Game::startRunHeadless() {
+    beginRunView();
+}
+
+void Game::setCameraPolicy(CameraMode mode, float viewW, float viewH, D2 rtsCenter, float yawRad,
+                           float zoom) {
+    cam_.setViewport(viewW, viewH);
+    cameraMode_ = mode;
+    rtsCenter_ = rtsCenter;
+    cam_.yaw = yawRad;
+    cam_.targetYaw = yawRad;
+    if (mode == CameraMode::Rts) {
+        rtsZoom_ = clampf(zoom, RTS_ZOOM_MIN, RTS_ZOOM_MAX);
+        cam_.snap(rtsCenter_.x, rtsCenter_.z, rtsZoom_, RTS_ZOOM_MIN, RTS_ZOOM_MAX);
+        cam_.snapFocus(world_.groundHeight(rtsCenter_.x, rtsCenter_.z));
+    } else {
+        lockedZoom_ = clampf(zoom, 0.92f, 4.4f);
+        cam_.snap(player_.pos.x, player_.pos.z, lockedZoom_, 0.92f, 4.4f);
+        cam_.snapFocus(world_.groundHeight(player_.pos.x, player_.pos.z));
+    }
+    syncRenderWorld();
+}
+
+void Game::stepCanonical(float dt, const SimCommand& cmd, const InputFrame& viewInput) {
+    Simulation::step(dt, cmd);
+    applyPresentationEvents();
+    updateCamera(dt, viewInput, cmd.hasAim ? cmd.aimPoint : player_.pos);
+    syncRenderWorld();
+}
+
 }  // namespace re

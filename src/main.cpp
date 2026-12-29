@@ -169,10 +169,11 @@ int runInteractive(re::Game& game) {
 
 void printUsage() {
     std::printf("Reverend Engine\n");
-    std::printf("  reverend_engine                    play\n");
-    std::printf("  reverend_engine --smoke            headless deterministic verification\n");
-    std::printf("  reverend_engine --capture <dir>    render verification screenshots\n");
-    std::printf("  reverend_engine --soak [days]      headless multi-day soak, 1-60 (default 15)\n");
+    std::printf("  reverend_engine                             play\n");
+    std::printf("  reverend_engine --smoke                     headless deterministic verification\n");
+    std::printf("  reverend_engine --capture <dir>             render verification screenshots\n");
+    std::printf("  reverend_engine --soak [days]               headless multi-day soak, 1-60 (default 15)\n");
+    std::printf("  reverend_engine --probe-camera-independence headless Phase 2 Probe 9\n");
 }
 
 }  // namespace
@@ -181,6 +182,7 @@ int main(int argc, char** argv) {
     bool smoke = false;
     bool capture = false;
     bool soak = false;
+    bool probeCamInd = false;
     int soakDays = 15;
     std::string captureDir;
 
@@ -218,6 +220,8 @@ int main(int argc, char** argv) {
                 soakDays = static_cast<int>(parsed);
                 ++i;
             }
+        } else if (arg == "--probe-camera-independence") {
+            probeCamInd = true;
         } else if (arg == "--help" || arg == "-h") {
             printUsage();
             return 0;
@@ -234,7 +238,7 @@ int main(int argc, char** argv) {
     // coordinates.
     unsigned int flags =
         FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI;
-    if (smoke || soak) flags |= FLAG_WINDOW_HIDDEN;
+    if (smoke || soak || probeCamInd) flags |= FLAG_WINDOW_HIDDEN;
     SetConfigFlags(flags);
     InitWindow(1280, 720, "Reverend Engine");
     if (!IsWindowReady()) {
@@ -243,7 +247,7 @@ int main(int argc, char** argv) {
     }
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);
-    if (!smoke && !capture && !soak) SetTargetFPS(60);
+    if (!smoke && !capture && !soak && !probeCamInd) SetTargetFPS(60);
 
     int exitCode = 0;
     if (smoke) {
@@ -275,6 +279,12 @@ int main(int argc, char** argv) {
         // Two fresh Game instances, replayed identically; the window exists only
         // so font loading has a GL context. No render() calls are ever made.
         exitCode = runSoak(soakDays);
+        CloseWindow();
+        return exitCode;
+    }
+
+    if (probeCamInd) {
+        exitCode = runProbeCameraIndependence();
         CloseWindow();
         return exitCode;
     }

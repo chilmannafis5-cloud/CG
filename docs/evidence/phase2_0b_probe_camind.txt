@@ -1,0 +1,41 @@
+PROBE 9: CAMERA INDEPENDENCE
+Frames: 25000  dt: 1/60 s
+Running P1 (Locked 1280x720 yaw=0deg zoom=1.28 shake=on) ...
+Running P2 (RTS (500,-500) 2560x1080 yaw=137deg zoom=0.55 shake=on) ...
+Running P1 repeat ...
+Running standalone re::Simulation ...
+
+--- Summary ---
+P1 finalHash:         0477c3bcf952ed37  frames=25000  stayedPlaying=1  xRange=[-10.64, 208.98]  endPos=(-10.64, 17.26)  endHour=3  gatesClosed=1
+P2 finalHash:         0477c3bcf952ed37  diffs_vs_P1=0  firstDiff=-1
+P1 repeat finalHash:  0477c3bcf952ed37  diffs_vs_P1=0  firstDiff=-1
+Standalone finalHash: 0477c3bcf952ed37  diffs_vs_P1=0  firstDiff=-1
+Negative control (raw screen-space InputFrame, P1 vs P2): firstDiffFrame=0 (of 120)
+
+--- Coverage Counters (P1) ---
+  chunkLoads:         286
+  chunkEvictions:     268
+  spawns:             226
+  enemyHits:          417
+  projectileHits:     2 (casts=3)
+  dodges:             1
+  moveOrdersAccepted: 1
+  moveOrdersRejected: 1
+  gateTransitions:    1
+  propCountChanges:   37
+
+--- Checks ---
+[PASS] all runs stayed in Playing for full trace
+[PASS] camera independence: P1 vs P2 have 0 differing stateHash frames
+[PASS] repeat determinism: P1 run A vs run B have 0 differing stateHash frames
+[PASS] standalone re::Simulation matches P1 on all frames
+[PASS] east walk reached x >= 200 m
+[PASS] all 10 coverage counters strictly > 0
+[PASS] negative control diverges under P1 vs P2 (screen-space InputFrame)
+PROBE 9 RESULT: 7 passed, 0 failed
+PROBE_EXIT=0
+
+--- Boundary Grep Audit ---
+Scope: src/sim/*, src/world/world.hpp, src/world/world.cpp
+Pattern: camera\.hpp|IsoCamera|groundAt|screenDirToWorld|viewW|viewH|GetScreen|setViewport|cam_
+BOUNDARY_AUDIT_HITS=0

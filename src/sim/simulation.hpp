@@ -395,6 +395,12 @@ public:
     bool debugNavBlocked(double x, double z) const { return !nav_.walkableAt(x, z); }
     bool debugNavReachable(D2 a, D2 b) const { return !nav_.findPath(a, b).empty(); }
     float debugGroundHeight(double x, double z) const { return world_.groundHeight(x, z); }
+    const World& debugWorld() const { return world_; }
+    const std::vector<Enemy>& debugEnemies() const { return enemies_; }
+    const std::vector<Projectile>& debugProjectiles() const { return projectiles_; }
+    int debugDodges() const { return dodges_; }
+    int debugCasts() const { return casts_; }
+    float debugDayClock() const { return dayClock_; }
 
     // Bit-stable fingerprint of the entire simulation state.
     uint64_t stateHash() const;
