@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-22 (session 2, after the rendering/sharpness fixes).
+Last updated: 2026-12-28 (Phase 1.4 documentation truth-pass complete).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -13,9 +13,13 @@ A C++17 real-time 2.5D game engine + prototype game, "Manim-smooth" vector graph
 isometric infinite procedural world. Theme: *Reverend Insanity* (蛊真人), working title
 **Reverend Engine**, executable `reverend_engine.exe`.
 
-- Location: `C:\Users\HP\Desktop\MANIM` (not a git repo; no commits needed yet).
+- Location: `C:\Users\HP\Desktop\MANIM` (git repository, branch `recovery/roadmap`, tag
+  `baseline-98-13` at `a037273`, one verified checkpoint commit per accepted phase/sub-phase;
+  never stage `build/` or `OLD-PROJECT/`).
 - Toolchain: MSYS2 ucrt64 at `C:\msys64` - GCC 16.2.0, CMake 4.5.2, Ninja 1.13.2, raylib 6.2.
-- Build flags: C++17, `-Wall -Wextra -Wpedantic` (currently zero warnings).
+- Build flags: C++17, `-Wall -Wextra -Wpedantic`. The build is clean, with known
+  pre-existing compiler warnings in `src/core/batch.cpp::arc()` (unused d0/d1) and
+  `src/game/game.cpp::beginRun()` (unused dt).
 - Windows PowerShell is the shell. Use `cmd /c build.bat ...`.
 
 ## 2. Quick start
@@ -25,6 +29,7 @@ cmd /c build.bat            :: configure + build
 cmd /c build.bat run        :: launch the game
 cmd /c build.bat smoke      :: headless deterministic test
 cmd /c build.bat capture    :: screenshots -> build\captures
+cmd /c build.bat soak [N]   :: 1-60 day soak (default 15)
 cmd /c build.bat clean      :: nuke build\ and rebuild
 ```
 
@@ -32,28 +37,47 @@ Current verification status:
 
 | Check | Result |
 |---|---|
-| Build | clean, zero warnings |
+| Build | clean, with the known pre-existing warnings above |
 | `build.bat smoke` | **98 passed, 0 failed** |
-| `build.bat capture` | **13/13 saved** (`title`, `gameplay_locked`, `closeup`, `market`, `gameplay_rts`, `rotated`, `town`, `combat`, `altar_ready`, `help`, `pause`, `victory`, `defeat`) |
+| `build.bat capture` | **13 saved, 0 failed** |
+| `build.bat soak 3` | **8 passed, 0 failed** (independently verified Phase 1.3 acceptance run) |
 | Visual review | all captures inspected; no known layout/render defects |
+
+The 15-day soak is required by the Phase 2 Witness Charter gate (docs/WITNESS_CHARTER.md) and has not
+been independently re-verified. `--soak 0` exits with code 2.
 
 ## 3. Controls
 
 `WASD` move (screen-relative) - mouse aim - `LMB`/`J` slash - `Q` Moonlight Gu -
-`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `E` offer stones / trade with the
-merchant - `C`/`Tab` camera toggle - wheel zoom (0.92-4.4 Locked, 0.55-2.6 RTS) -
-`Z`/`X` smooth view rotation (also `MMB` drag in Locked view; `MMB` pans in RTS) -
-RTS: `RMB` move order - `Esc`/`P` pause - `H`/`F1` help - `Enter` confirm - `R` restart on end
-screens - `Q` quit (title/pause/end screens only).
+`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `E` offer stones at the
+altar, trade with the merchant, donate 1 Primeval Stone at the clan pavilion (if nearby,
+treasury not full), villager dialogue - `C`/`Tab` camera toggle - wheel zoom
+(0.92-4.4 Locked, 0.55-2.6 RTS) - `Z`/`X` smooth view rotation (also `MMB` drag in
+Locked view; `MMB` pans in RTS) - RTS: `RMB` move order - `Esc`/`P` pause - `H`/`F1`
+help - `Enter` confirm - `R` restart on end screens - `Q` quit (title/pause/end
+screens only).
 
 The HUD top-right shows `YOU` (player), `AIM` (ground point under the cursor), zoom and yaw -
 use it to specify exact coordinates for new content.
 
 ## 4. Architecture
 
+The Game is organized as a 4-TU prototype (existing prototype organization; the Witness Charter
+is not implemented yet). The current split:
+
+- `src/game/game.cpp` - core loop, player, enemies, pickups, projectiles, state machine
+- `src/game/game_village.cpp` - village simulation, clock/schedules, villagers, resources,
+  security, village tuning constants
+- `src/game/game_render.cpp` - world/character/battlefield presentation, `renderWorld()`,
+  `Game::render()`
+- `src/game/game_ui.cpp` - fonts/text helpers, HUD, minimap, altar marker, title/help/pause/end
+  overlays
+
+`src/world/world_render.cpp` was not split and is frozen prototype presentation for now.
+
 ```
 src/main.cpp                window setup, fixed-step loop (60 Hz, max 5 steps), input
-                            edge-mapping, CLI: --smoke --capture <dir> --help
+                            edge-mapping, CLI: --smoke --capture <dir> --soak [days] --help
 src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier helpers
 src/core/theme.hpp          palette `re::pal` ("Vector Manim": ink, parchment, gold,
                             cinnabar, jade, moon, soil, wood, water)
@@ -63,18 +87,24 @@ src/core/camera.hpp         `IsoCamera` - 2:1 diamond projection, floating origi
                             locked (ARPG) / free (RTS) behaviours, zoom clamps
 src/core/audio.hpp/.cpp     procedural PCM synthesis + `Sfx` enum (skipped headless)
 src/world/world.hpp/.cpp    `World` - deterministic chunk streaming (CHUNK_SIZE 16,
-                            CHUNK_RADIUS 4 => max 81 chunks), terrain tiles, props,
-                            spawn requests; Gu Yue Village authored props (semantic
-                            `BuildingRole`s); shared collision (`propBlocks`,
-                            `blockedCircle`)
+                            CHUNK_RADIUS 4 => 9x9 active bubble + 1-chunk hysteresis
+                            ring, up to 11x11 = 121 resident chunks), terrain tiles,
+                            props, spawn requests; Gu Yue Village authored props
+                            (semantic `BuildingRole`s); shared collision
+                            (`propBlocks`, `blockedCircle`)
 src/world/nav.hpp           `NavGrid` - walkability grid baked from the same collision
                             truth + A* with no corner cutting (settlement-agnostic)
 src/world/world_render.cpp  ground/tiles/paths/field/apse + every prop renderer
+                            (frozen prototype presentation)
 src/game/game.hpp           Game API, tuning constants, UI hit-box helpers, STONES_NEEDED
-src/game/game.cpp           simulation: player, enemies, pickups, projectiles, altar,
-                            camera behaviour, state machine
-src/game/game_render.cpp    fonts, HUD, minimap, altar marker, title/help/pause/end
-                            overlays, `Game::render()`
+src/game/game.cpp           core simulation: core loop, player, enemies, pickups,
+                            projectiles, state machine
+src/game/game_village.cpp   village simulation: clock/schedules, villagers, resources,
+                            security, village tuning constants
+src/game/game_render.cpp    world/character/battlefield presentation; `renderWorld()`;
+                            `Game::render()`
+src/game/game_ui.cpp        fonts/text helpers, HUD, minimap, altar marker, title/help/
+                            pause/end overlays
 assets/fonts/               Cinzel.ttf, Spectral-{Regular,SemiBold,Italic}.ttf + OFL
 ```
 
@@ -119,7 +149,7 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
     `project` rotates into view space, `groundAt` inverts it for picking, and
     `screenDirToWorld` is now a member (WASD stays screen-relative after rotating). Never
     hand-roll the iso projection elsewhere.
-12. **Adaptive tessellation** in `Painter::circle/ellipse/ring/arc`: segment counts grow
+12. **Adaptive tessellation** in `Painter::circle/ellipse/arc`: segment counts grow
     with on-screen radius, which is what keeps close-ups smooth at 4.4x zoom.
 13. **Collision has one owner: the world.** `propBlocks`/`blockedCircle` live in
     `world.cpp`; gameplay movement and `NavGrid` both call them, so navigation can never
@@ -129,7 +159,8 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
     destination from its occupation + the phase. The clock and all npc choices are
     deterministic, so the smoke test can assert behaviour (night -> home, day -> trades).
 
-## 6. Simulation tuning (in `game.cpp` unless noted)
+## 6. Simulation tuning (player/enemy tuning in `game.cpp`; village tuning in
+`game_village.cpp`; shared constants in `game.hpp`)
 
 | Thing | Value |
 |---|---|
@@ -145,16 +176,20 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
 | Rogue Gu Master | HP 78, speed 2.55, damage 26, windup 0.64, strike 0.16, recover 0.95, 2 drops |
 | Merchant draught | 45 HP + full stamina for 1 Primeval Stone |
 | Stones needed | 5 (`re::STONES_NEEDED`, `game.hpp`) |
-| Village | radius 38; Spirit Gu Altar at (15.5, -7.0); spawn at (-0.6, 2.6); market square at x -21..-11, z 9..16 with 6 stalls + well; merchant at (-19.2, 11.2) |
+| Village | walled compound 300 x 225 m (half extents 150 x 112.5); Spirit Gu Altar at (15.5, -7.0); spawn at (-0.6, 2.6); market square at x -21..-11, z 9..16 with 6 stalls + well; merchant at (-19.2, 11.2) |
 | Population | 21 wandering villagers (5 roles) + 1 merchant, spawned per run |
+
+Player/enemy tuning lives in `game.cpp`; village tuning (granary, well, keeper, academy, guard
+wages, villager HP, guard stats) lives in `game_village.cpp`; shared constants such as
+`TREASURY_STONE_CAP` live in `game.hpp`.
 
 ## 7. World & canon notes
 
 - The world is a pure function of `(seed, x, z)`: terrain colour from value-noise fBm,
   props from per-chunk seeded rules, spawn requests when a chunk enters the bubble.
-- Canon research lives at `C:\Users\HP\Desktop\WORD BUILDING\WorldResearch` (a separate
-  project) and a copy is kept in `reference/WorldResearch` (the user had also placed one in
-  `build\WorldResearch`, which `build.bat clean` deletes - use the `reference/` copy).
+- Canon research lives in the in-repo portable copy `reference/WorldResearch`; the external
+  `C:\Users\HP\Desktop\WORD BUILDING\WorldResearch` path is optional only. Respect the
+  package's `safe_use` fields before relying on any claim as canon.
   Useful anchors: aperture = primeval sea inside the body, walls light -> water ->
   stone -> crystal by realm; primeval stones are grey condensed essence, currency AND
   cultivation fuel; Gu Yue Village is fortified, clan-run, on Qing Mao Mountain.
@@ -174,53 +209,66 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
 - One gameplay loop only ("Refine the Aperture"); the world outside the village is
   wilderness without quests.
 - The village is a first simulation slice, not a completed village: buildings have no
-  interiors (villagers "enter" homes by disappearing at night), only one resource loop
-  exists, there is no general economy yet, guards man their towers but do not patrol, and
-  NPCs have no dialogue.
-- The stone cycle has no player-facing controls (the player cannot donate to or draw from
-  the treasury); it runs on its own, as the simulation-first plan intends.
+  interiors (villagers "enter" homes by disappearing at night), there is no general economy
+  yet, and villagers only speak state-derived dialogue lines.
+- The stone cycle has no general player control loop (the player cannot draw from the
+  treasury); the player can donate 1 Primeval Stone at the clan pavilion with `E` when
+  nearby and the treasury is not full, but still cannot draw from it.
 - Unpaid guards keep their `unpaid` flag until the next paid dusk; the academy re-checks
   payment only at daybreak.
 - Security is one loop, not a system yet: villagers can be wounded but never die, guards
-  defend only from their towers (no patrols), and there are no village walls or gates.
+  are assigned to towers and gates and do not patrol; the village is walled with four
+  gates, and gate policy (gates close at nightfall when no guard is unpaid, reopen at
+  dawn) exists.
 - Villagers who flee can overlap buildings: the flee goal uses the same door points but
   the crowd separation ignores indoors villagers only.
-- `game_render.cpp` and `world_render.cpp` are large single translation units; splitting
-  them by concern is a reasonable refactor.
+- The `game_render.cpp` / `game_ui.cpp` split is done; `world_render.cpp` remains a large
+  single translation unit and is intentionally frozen prototype presentation for now.
+- Character creation and innate cultivation aptitude are not implemented; the prototype
+  still uses "Fang Yuan" placeholder labels. See `docs/DESIGN.md` §12 for the intended
+  design.
 
-## 9. Next steps (simulation-first order)
+## 9. Next steps (revised roadmap order)
 
-Governing plan: engine work only when the simulation needs it; Gu Yue Village is the first
-vertical slice and every system must scale to future settlements without redesign.
+Governing plan: simulation-first governs simulation scope; `docs/WITNESS_CHARTER.md`
+governs presentation and Phase 2. Gu Yue Village is the first vertical slice and every
+system must scale to future settlements without redesign.
 
-Done so far: terrain (layer 1), roads + navigation (2: street network, `NavGrid` A*),
-buildings with semantic roles (3, partial: registered buildings, no interiors), resources
-(4: first loop - primeval stones), occupations (5: five trades), daily schedules (6:
-village clock + phases), economy (7: first circulation - scarcity pricing, merchant tax,
-player donation), security (9: beasts threaten villagers, guards defend from towers and
-gates, walled perimeter with four gates).
+Done so far: terrain (layer 1), roads + navigation (2), buildings with semantic roles (3,
+partial: registered buildings, no interiors), resources (two loops: primeval stones and
+grain), occupations (5: five trades + merchant), daily schedules (6: village clock +
+phases), economy (7: first circulation - scarcity pricing, merchant tax, player
+donation), reputation (8: two ledgers - loyalty and pairwise bonds), security (9: beasts
+threaten villagers, paid guards defend, walled perimeter with four gates), emergent events
+(wolf tide + market day). See the historical appendix for detail.
 
-Next, in the plan's order:
-1. **Pairwise villager relationships**: who likes whom, clustering at taverns and the
-   market, sympathy for the wounded - completing the social ledger so NPCs relate to each
-   other, not only to the clan and the player.
-2. **Interiors** so buildings are real spaces rather than facades.
-3. **Gate policy** (closing at night, opening at dawn) and guard patrols.
-4. **Village-wide balancing and settlement validation** against the 2-hour exploration goal.
-5. **Market day / festivals** as further emergent events.
-
-Lower priority, still on the board: split the two large render files into smaller units,
-settings/persistence, more Gu and enemies, GPU Bézier shader for trails, save/load of world
-edits, initialize git and commit the tree.
+Next, in the revised order:
+1. **Finish Phase 1 stabilization** (Phase 1.4 docs complete; next is the Phase 1.5
+   verification split).
+2. **Then Phase 2 Witness Proof Slice per `docs/WITNESS_CHARTER.md`**: candidates,
+   proof slice, probes/evidence, formal Go/No-Go; no broad simulation/content expansion
+   first.
+3. **Only after a Phase 2 Go decision** return to the simulation/content backlog:
+   character creation + innate aptitude per `docs/DESIGN.md` §12, interiors,
+   gate policy/patrols, relationships, etc.
+4. Preserve settlement-scoped, stable-ID, migration-friendly rules.
 
 ## 10. Verification commands
 
 ```bat
 cmd /c "build.bat smoke 2>&1" | Select-Object -Last 5
 cmd /c "build.bat capture 2>&1" | Select-Object -Last 3
+cmd /c "build.bat soak 3 2>&1" | Select-Object -Last 5
 ```
 
-Expected: `SMOKE RESULT: 98 passed, 0 failed` and `CAPTURE RESULT: 13 saved, 0 failed`.
+Expected: `SMOKE RESULT: 98 passed, 0 failed`, `CAPTURE RESULT: 13 saved, 0 failed`, and
+`SOAK RESULT: 8 passed, 0 failed`.
+
+---
+
+# Historical Implementation Appendix
+*The following sections (§11-22) are preserved as a historical record of implementation phases.
+For current project status and active priorities, refer to Sections 1-10 above.*
 
 ## 22. H3 - district build-out
 
