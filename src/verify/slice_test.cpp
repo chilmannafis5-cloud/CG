@@ -13,8 +13,8 @@
 // Phase 2.1 — Standalone Proof Slice self-test (--test-proof-slice).
 //
 // Exercises the re-authored ProofHall (Tavern seed 715) on a standalone
-// re::Simulation with zero Game, IsoCamera, or viewport dependencies.
-// Not part of --smoke (smoke stays at 98 passed, 0 failed).
+// re::Simulation with zero presentation or viewport dependencies.
+// Not part of --smoke.
 // ---------------------------------------------------------------------------
 
 namespace {

@@ -288,6 +288,166 @@ void WitnessCamera::buildSliceRegistry() {
     }
 }
 
+void WitnessCamera::setWorld(const World* world) {
+    if (world == world_) return;
+    world_ = world;
+    buildSliceRegistry();
+    if (world_ != nullptr) appendCompoundColliders(*world_);
+    fadingProps_.clear();
+}
+
+void WitnessCamera::appendCompoundColliders(const World& world) {
+    // Single source of truth: mirror WitnessScene::drawCompoundProps footprints & heights.
+    for (const Prop& p : villageProps()) {
+        if (p.kind == PropKind::Wall) continue;
+        if (p.kind == PropKind::ProofHall) continue;
+        if (p.kind == PropKind::Gate && p.z > 100.0) continue;
+
+        const float px = static_cast<float>(p.x);
+        const float pz = static_cast<float>(p.z);
+        const float y = world.groundHeight(p.x, p.z);
+
+        switch (p.kind) {
+            case PropKind::Hall:
+            case PropKind::House: {
+                SliceBox3D b;
+                b.min = {px - p.w * 0.5f - 0.55f, y, pz - p.d * 0.5f - 0.55f};
+                b.max = {px + p.w * 0.5f + 0.55f, y + 0.6f + p.wallH + p.roofH * 0.65f,
+                         pz + p.d * 0.5f + 0.55f};
+                b.solid = true;
+                b.cuttable = true;
+                b.propSeed = p.seed;
+                b.name = "compound_building";
+                boxes_.push_back(b);
+                break;
+            }
+            case PropKind::Tower: {
+                SliceBox3D b;
+                b.min = {px - p.w * 0.5f - 0.75f, y, pz - p.d * 0.5f - 0.75f};
+                b.max = {px + p.w * 0.5f + 0.75f, y + 1.6f + p.wallH + p.roofH * 0.70f,
+                         pz + p.d * 0.5f + 0.75f};
+                b.solid = true;
+                b.cuttable = true;
+                b.propSeed = p.seed;
+                b.name = "compound_tower";
+                boxes_.push_back(b);
+                break;
+            }
+            case PropKind::Stall: {
+                SliceBox3D b;
+                b.min = {px - 1.2f, y, pz - 0.9f};
+                b.max = {px + 1.2f, y + 2.4f, pz + 0.9f};
+                b.solid = false;
+                b.cuttable = true;
+                b.propSeed = p.seed;
+                b.name = "compound_stall";
+                boxes_.push_back(b);
+                break;
+            }
+            case PropKind::Gate: {
+                const bool alongZ = std::fabs(std::sin(p.yaw)) > 0.7f;
+                SliceBox3D gh;
+                if (alongZ) {
+                    gh.min = {px - 2.0f, y, pz - 6.4f};
+                    gh.max = {px + 2.0f, y + 7.2f, pz + 6.4f};
+                } else {
+                    gh.min = {px - 6.4f, y, pz - 2.0f};
+                    gh.max = {px + 6.4f, y + 7.2f, pz + 2.0f};
+                }
+                gh.solid = true;
+                gh.cuttable = true;
+                gh.propSeed = p.seed;
+                gh.name = "compound_gate";
+                boxes_.push_back(gh);
+
+                SliceBox3D door;
+                if (alongZ) {
+                    door.min = {px - 0.35f, y, pz - 3.8f};
+                    door.max = {px + 0.35f, y + 4.2f, pz + 3.8f};
+                } else {
+                    door.min = {px - 3.8f, y, pz - 0.35f};
+                    door.max = {px + 3.8f, y + 4.2f, pz + 0.35f};
+                }
+                door.solid = gatesClosed_;
+                door.cuttable = true;
+                door.isGateDoor = true;
+                door.propSeed = p.seed;
+                door.name = "compound_gate_door";
+                boxes_.push_back(door);
+                break;
+            }
+            case PropKind::Broadleaf: {
+                SliceCyl3D c;
+                c.x = px;
+                c.z = pz;
+                c.yMin = y;
+                c.yMax = y + 3.2f * p.size;
+                c.radius = 1.2f * p.size;
+                c.solid = false;
+                c.cuttable = true;
+                c.propSeed = p.seed;
+                c.name = "compound_broadleaf";
+                cyls_.push_back(c);
+                break;
+            }
+            case PropKind::Conifer: {
+                SliceCyl3D c;
+                c.x = px;
+                c.z = pz;
+                c.yMin = y;
+                c.yMax = y + 4.6f * p.size;
+                c.radius = 1.2f * p.size;
+                c.solid = false;
+                c.cuttable = true;
+                c.propSeed = p.seed;
+                c.name = "compound_conifer";
+                cyls_.push_back(c);
+                break;
+            }
+            case PropKind::Bamboo: {
+                SliceCyl3D c;
+                c.x = px;
+                c.z = pz;
+                c.yMin = y;
+                c.yMax = y + 4.8f * p.size;
+                c.radius = 0.8f * p.size;
+                c.solid = false;
+                c.cuttable = true;
+                c.propSeed = p.seed;
+                c.name = "compound_bamboo";
+                cyls_.push_back(c);
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    // Retaining cliff walls between terraces (split around x in [-7, +7] stair openings).
+    auto addCliff = [&](Vector3 bmin, Vector3 bmax, const char* name) {
+        SliceBox3D c;
+        c.min = bmin;
+        c.max = bmax;
+        c.solid = true;
+        c.cuttable = true;
+        c.propSeed = 0;
+        c.name = name;
+        boxes_.push_back(c);
+    };
+    addCliff({-152.0f, -8.0f, 37.1f}, {-7.0f, 0.1f, 38.3f}, "cliff_south_w");
+    addCliff({7.0f, -8.0f, 37.1f}, {152.0f, 0.1f, 38.3f}, "cliff_south_e");
+    addCliff({-152.0f, 0.0f, -37.9f}, {-7.0f, 8.1f, -36.7f}, "cliff_north_w");
+    addCliff({7.0f, 0.0f, -37.9f}, {152.0f, 8.1f, -36.7f}, "cliff_north_e");
+}
+
+float WitnessCamera::propCutoutAlpha(uint32_t propSeed) const {
+    if (propSeed == 0 || fadingProps_.empty()) return 1.0f;
+    for (const auto& fp : fadingProps_) {
+        if (fp.first == propSeed) return fp.second;
+    }
+    return 1.0f;
+}
+
 void WitnessCamera::setGatesClosed(bool closed) {
     gatesClosed_ = closed;
     for (SliceBox3D& b : boxes_) {
@@ -332,6 +492,7 @@ void WitnessCamera::reset(Vector3 subjectFeetPos, float yawDeg) {
     npcCuttingOut_ = false;
     npcDwellTimer_ = 0.0f;
     npcAlpha_ = 1.0f;
+    fadingProps_.clear();
     initialized_ = true;
     metrics_ = evaluateFramingAt(subjectFeetPos, viewW_, viewH_);
     metrics_.yawDeg = yawDeg_;
@@ -433,12 +594,31 @@ void WitnessCamera::updateOcclusion(float dt, Vector3 subjectFeetPos, bool hasNp
         }
     }
 
+    float segMinX = cam_.position.x;
+    float segMaxX = cam_.position.x;
+    float segMinZ = cam_.position.z;
+    float segMaxZ = cam_.position.z;
+    for (int i = 0; i < 9; ++i) {
+        segMinX = std::min(segMinX, targets[i].x);
+        segMaxX = std::max(segMaxX, targets[i].x);
+        segMinZ = std::min(segMinZ, targets[i].z);
+        segMaxZ = std::max(segMaxZ, targets[i].z);
+    }
+    segMinX -= 0.8f;
+    segMaxX += 0.8f;
+    segMinZ -= 0.8f;
+    segMaxZ += 0.8f;
+
     int onsets = 0;
     int restores = 0;
     bool anyActive = false;
 
     for (SliceBox3D& b : boxes_) {
-        if (!b.solid || !b.cuttable) continue;
+        const bool enabled = !b.isGateDoor || gatesClosed_;
+        if (!enabled || !b.cuttable) continue;
+        const bool inBroad =
+            !(b.max.x < segMinX || b.min.x > segMaxX || b.max.z < segMinZ || b.min.z > segMaxZ);
+        if (!b.cuttingOut && b.alpha >= 0.99f && !inBroad) continue;
         bool hitStrict = false;
         bool hitMargin = false;
         for (int i = 0; i < 9; ++i) {
@@ -474,7 +654,10 @@ void WitnessCamera::updateOcclusion(float dt, Vector3 subjectFeetPos, bool hasNp
     }
 
     for (SliceCyl3D& c : cyls_) {
-        if (!c.solid || !c.cuttable) continue;
+        if (!c.cuttable) continue;
+        const bool inBroad = !(c.x + c.radius < segMinX || c.x - c.radius > segMaxX ||
+                               c.z + c.radius < segMinZ || c.z - c.radius > segMaxZ);
+        if (!c.cuttingOut && c.alpha >= 0.99f && !inBroad) continue;
         bool hitStrict = false;
         bool hitMargin = false;
         for (int i = 0; i < 9; ++i) {
@@ -567,14 +750,21 @@ void WitnessCamera::updateOcclusion(float dt, Vector3 subjectFeetPos, bool hasNp
         bool hitOpaqueAfterCutout = false;
 
         for (const SliceBox3D& b : boxes_) {
-            if (!b.solid) continue;
+            const bool enabled = !b.isGateDoor || gatesClosed_;
+            if (!enabled) continue;
+            if (b.max.x < segMinX || b.min.x > segMaxX || b.max.z < segMinZ || b.min.z > segMaxZ) {
+                continue;
+            }
             if (rayIntersectsAABB(cam_.position, dir, dist - 0.05f, b.min, b.max, 0.0f)) {
                 hitRaw = true;
                 if (b.alpha > 0.35f) hitOpaqueAfterCutout = true;
             }
         }
         for (const SliceCyl3D& c : cyls_) {
-            if (!c.solid) continue;
+            if (c.x + c.radius < segMinX || c.x - c.radius > segMaxX ||
+                c.z + c.radius < segMinZ || c.z - c.radius > segMaxZ) {
+                continue;
+            }
             if (rayIntersectsCylinderY(cam_.position, dir, dist - 0.05f, c.x, c.z, c.yMin, c.yMax,
                                        c.radius)) {
                 hitRaw = true;
@@ -591,6 +781,20 @@ void WitnessCamera::updateOcclusion(float dt, Vector3 subjectFeetPos, bool hasNp
         if (hitRaw) ++rawBlocked;
         if (!hitOpaqueAfterCutout) ++visible;
     }
+
+    fadingProps_.clear();
+    auto recordFading = [&](uint32_t seed, float alpha) {
+        if (seed == 0 || alpha >= 0.99f) return;
+        for (auto& fp : fadingProps_) {
+            if (fp.first == seed) {
+                fp.second = std::min(fp.second, alpha);
+                return;
+            }
+        }
+        fadingProps_.push_back({seed, alpha});
+    };
+    for (const SliceBox3D& b : boxes_) recordFading(b.propSeed, b.alpha);
+    for (const SliceCyl3D& c : cyls_) recordFading(c.propSeed, c.alpha);
 
     metrics_.rawBlockedRays = rawBlocked;
     metrics_.visibleRays = visible;

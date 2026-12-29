@@ -630,6 +630,7 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
 
         const float y = cp.baseY;
         const float yawDeg = -p.yaw * (180.0f / 3.14159265f);
+        const float alpha = cam.propCutoutAlpha(p.seed);
 
         switch (p.kind) {
             case PropKind::Hall:
@@ -639,21 +640,23 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
                 const Color wallCol =
                     (p.style == 1) ? mulShade(plaster, 1.06f)
                                    : ((p.style == 3) ? mulShade(timber, 1.18f) : plaster);
-                drawBoxCenter({px, y + 0.3f, pz}, {p.w + 0.35f, 0.6f, p.d + 0.35f}, stonePlinth,
-                              1.0f, 0.0f, yawDeg);
-                drawBoxCenter({px, y + 0.6f + wh * 0.5f, pz}, {p.w, wh, p.d}, wallCol, 1.0f, 0.0f,
+                if (alpha >= 0.99f) {
+                    drawBoxCenter({px, y + 0.3f, pz}, {p.w + 0.35f, 0.6f, p.d + 0.35f}, stonePlinth,
+                                  1.0f, 0.0f, yawDeg);
+                }
+                drawBoxCenter({px, y + 0.6f + wh * 0.5f, pz}, {p.w, wh, p.d}, wallCol, alpha, 0.0f,
                               yawDeg);
                 drawBoxCenter({px, y + 0.6f + wh + rh * 0.32f, pz},
-                              {p.w + 1.1f, rh * 0.65f, p.d + 1.1f}, roofSlate, 1.0f, 0.0f, yawDeg);
+                              {p.w + 1.1f, rh * 0.65f, p.d + 1.1f}, roofSlate, alpha, 0.0f, yawDeg);
                 break;
             }
             case PropKind::Tower: {
                 drawBoxCenter({px, y + 0.8f, pz}, {p.w + 0.45f, 1.6f, p.d + 0.45f}, stonePlinth,
-                              1.0f, 0.0f, yawDeg);
+                              alpha, 0.0f, yawDeg);
                 drawBoxCenter({px, y + 1.6f + p.wallH * 0.5f, pz}, {p.w, p.wallH, p.d}, timber,
-                              1.0f, 0.0f, yawDeg);
+                              alpha, 0.0f, yawDeg);
                 drawBoxCenter({px, y + 1.6f + p.wallH + p.roofH * 0.35f, pz},
-                              {p.w + 1.5f, p.roofH * 0.7f, p.d + 1.5f}, roofSlate, 1.0f, 0.0f,
+                              {p.w + 1.5f, p.roofH * 0.7f, p.d + 1.5f}, roofSlate, alpha, 0.0f,
                               yawDeg);
                 break;
             }
@@ -670,10 +673,10 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
                 break;
             }
             case PropKind::Stall: {
-                drawBoxCenter({px, y + 0.45f, pz}, {2.0f, 0.9f, 1.1f}, timber, 1.0f, 0.0f, yawDeg);
-                drawBoxCenter({px - 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timber);
-                drawBoxCenter({px + 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timber);
-                drawBoxCenter({px, y + 2.25f, pz}, {2.35f, 0.18f, 1.65f}, stallCloth, 1.0f, 0.0f,
+                drawBoxCenter({px, y + 0.45f, pz}, {2.0f, 0.9f, 1.1f}, timber, alpha, 0.0f, yawDeg);
+                drawBoxCenter({px - 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timber, alpha);
+                drawBoxCenter({px + 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timber, alpha);
+                drawBoxCenter({px, y + 2.25f, pz}, {2.35f, 0.18f, 1.65f}, stallCloth, alpha, 0.0f,
                               yawDeg);
                 break;
             }
@@ -695,25 +698,25 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
             }
             case PropKind::Broadleaf: {
                 const float h = 3.2f * p.size;
-                drawCyl(px, pz, y, y + h * 0.55f, 0.22f * p.size, timber);
+                drawCyl(px, pz, y, y + h * 0.55f, 0.22f * p.size, timber, alpha);
                 drawBoxCenter({px, y + h * 0.72f, pz}, {2.4f * p.size, 1.8f * p.size, 2.4f * p.size},
-                              broadLeaf, 1.0f, 0.0f, static_cast<float>(p.seed % 90u));
+                              broadLeaf, alpha, 0.0f, static_cast<float>(p.seed % 90u));
                 break;
             }
             case PropKind::Conifer: {
                 const float h = 4.6f * p.size;
-                drawCyl(px, pz, y, y + h * 0.4f, 0.20f * p.size, timber);
+                drawCyl(px, pz, y, y + h * 0.4f, 0.20f * p.size, timber, alpha);
                 drawBoxCenter({px, y + h * 0.55f, pz}, {2.2f * p.size, 1.6f * p.size, 2.2f * p.size},
-                              pineLeaf, 1.0f, 0.0f, static_cast<float>(p.seed % 90u));
+                              pineLeaf, alpha, 0.0f, static_cast<float>(p.seed % 90u));
                 drawBoxCenter({px, y + h * 0.86f, pz}, {1.35f * p.size, 1.8f * p.size, 1.35f * p.size},
-                              mulShade(pineLeaf, 1.08f), 1.0f, 0.0f, 45.0f);
+                              mulShade(pineLeaf, 1.08f), alpha, 0.0f, 45.0f);
                 break;
             }
             case PropKind::Bamboo: {
                 const float h = 4.8f * p.size;
-                drawCyl(px, pz, y, y + h, 0.09f * p.size, {74, 88, 62, 255});
+                drawCyl(px, pz, y, y + h, 0.09f * p.size, {74, 88, 62, 255}, alpha);
                 drawBoxCenter({px, y + h * 0.86f, pz}, {1.5f * p.size, 1.2f * p.size, 1.5f * p.size},
-                              bambooLeaf);
+                              bambooLeaf, alpha);
                 break;
             }
             case PropKind::Rock: {
@@ -725,20 +728,20 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
             case PropKind::Gate: {
                 const bool alongZ = std::fabs(std::sin(p.yaw)) > 0.7f;
                 if (alongZ) {
-                    drawBoxCenter({px, y + 3.6f, pz - 4.6f}, {2.0f, 7.2f, 1.6f}, stonePlinth);
-                    drawBoxCenter({px, y + 3.6f, pz + 4.6f}, {2.0f, 7.2f, 1.6f}, stonePlinth);
-                    drawBoxCenter({px, y + 5.5f, pz}, {2.4f, 2.0f, 11.4f}, timber);
-                    drawBoxCenter({px, y + 6.9f, pz}, {4.0f, 0.5f, 12.8f}, roofSlate);
+                    drawBoxCenter({px, y + 3.6f, pz - 4.6f}, {2.0f, 7.2f, 1.6f}, stonePlinth, alpha);
+                    drawBoxCenter({px, y + 3.6f, pz + 4.6f}, {2.0f, 7.2f, 1.6f}, stonePlinth, alpha);
+                    drawBoxCenter({px, y + 5.5f, pz}, {2.4f, 2.0f, 11.4f}, timber, alpha);
+                    drawBoxCenter({px, y + 6.9f, pz}, {4.0f, 0.5f, 12.8f}, roofSlate, alpha);
                     if (cam.gatesClosed()) {
-                        drawBoxCenter({px, y + 2.1f, pz}, {0.6f, 4.2f, 7.6f}, timber);
+                        drawBoxCenter({px, y + 2.1f, pz}, {0.6f, 4.2f, 7.6f}, timber, alpha);
                     }
                 } else {
-                    drawBoxCenter({px - 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stonePlinth);
-                    drawBoxCenter({px + 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stonePlinth);
-                    drawBoxCenter({px, y + 5.5f, pz}, {11.4f, 2.0f, 2.4f}, timber);
-                    drawBoxCenter({px, y + 6.9f, pz}, {12.8f, 0.5f, 4.0f}, roofSlate);
+                    drawBoxCenter({px - 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stonePlinth, alpha);
+                    drawBoxCenter({px + 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stonePlinth, alpha);
+                    drawBoxCenter({px, y + 5.5f, pz}, {11.4f, 2.0f, 2.4f}, timber, alpha);
+                    drawBoxCenter({px, y + 6.9f, pz}, {12.8f, 0.5f, 4.0f}, roofSlate, alpha);
                     if (cam.gatesClosed()) {
-                        drawBoxCenter({px, y + 2.1f, pz}, {7.6f, 4.2f, 0.6f}, timber);
+                        drawBoxCenter({px, y + 2.1f, pz}, {7.6f, 4.2f, 0.6f}, timber, alpha);
                     }
                 }
                 break;

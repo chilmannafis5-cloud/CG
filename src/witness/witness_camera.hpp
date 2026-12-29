@@ -2,10 +2,10 @@
 // Candidate A: True 3D Witness third-person camera, exact slice collider
 // registry, and 9-ray sight-corridor dithered cutout occlusion system.
 //
-// Strictly read-only relative to re::Simulation: never writes into gameplay
-// state and never touches legacy IsoCamera.
+// Strictly read-only relative to re::Simulation: never writes into gameplay state.
 
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "raylib.h"
@@ -40,6 +40,7 @@ struct SliceBox3D {
     bool cuttingOut = false;
     float dwellTimer = 0.0f;
     float alpha = 1.0f;
+    uint32_t propSeed = 0;
     const char* name = "";
 };
 
@@ -54,6 +55,7 @@ struct SliceCyl3D {
     bool cuttingOut = false;
     float dwellTimer = 0.0f;
     float alpha = 1.0f;
+    uint32_t propSeed = 0;
     const char* name = "";
 };
 
@@ -83,7 +85,7 @@ public:
     WitnessCamera();
 
     void reset(Vector3 subjectFeetPos, float yawDeg = 38.0f);
-    void setWorld(const World* world) { world_ = world; }
+    void setWorld(const World* world);
     void setGatesClosed(bool closed);
     void setViewport(int width, int height);
 
@@ -102,6 +104,7 @@ public:
     const WitnessMetrics& metrics() const { return metrics_; }
     const std::vector<SliceBox3D>& boxes() const { return boxes_; }
     const std::vector<SliceCyl3D>& cylinders() const { return cyls_; }
+    float propCutoutAlpha(uint32_t propSeed) const;
     float npcCutoutAlpha() const { return npcAlpha_; }
     bool gatesClosed() const { return gatesClosed_; }
     float yawDeg() const { return yawDeg_; }
@@ -112,6 +115,7 @@ public:
 
 private:
     void buildSliceRegistry();
+    void appendCompoundColliders(const World& world);
     float groundAt(float x, float z) const;
     bool pointInsideAnySolid(Vector3 p, float pad) const;
     Vector3 resolveCollision(Vector3 desired, Vector3 anchor) const;
@@ -133,6 +137,7 @@ private:
 
     std::vector<SliceBox3D> boxes_;
     std::vector<SliceCyl3D> cyls_;
+    std::vector<std::pair<uint32_t, float>> fadingProps_;
     bool npcCuttingOut_ = false;
     float npcDwellTimer_ = 0.0f;
     float npcAlpha_ = 1.0f;

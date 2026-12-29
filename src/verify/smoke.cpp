@@ -555,6 +555,28 @@ int runSmoke() {
         ck.check(!fm.insideSolid && !fm.nearPlaneClip && !fm.outsideAirVolume,
                  "Witness TPP camera stays clear of solids, near-clip, and ground");
 
+        // Compound-wide collision + cutout occlusion (Mid Market Square & Upper Clan Pavilion).
+        {
+            const D2 mpos = sim.debugMerchantPos();
+            const Vector3 mFeet{static_cast<float>(mpos.x + 1.4),
+                                sim.debugGroundHeight(mpos.x + 1.4, mpos.z + 1.2),
+                                static_cast<float>(mpos.z + 1.2)};
+            cam.reset(mFeet, 28.0f);
+            for (int i = 0; i < 24; ++i) cam.update(kStep, mFeet, 0.0f);
+            const WitnessMetrics mm = cam.metrics();
+            ck.check(!mm.insideSolid && !mm.nearPlaneClip && mm.visibleRays >= 5,
+                     "Market Square camera clears roofs via collision/cutout (vis=" +
+                         std::to_string(mm.visibleRays) + "/9)");
+
+            const Vector3 pFeetUpper{-10.0f, sim.debugGroundHeight(-10.0, -56.0), -56.0f};
+            cam.reset(pFeetUpper, 10.0f);
+            for (int i = 0; i < 24; ++i) cam.update(kStep, pFeetUpper, 0.0f);
+            const WitnessMetrics pm = cam.metrics();
+            ck.check(!pm.insideSolid && !pm.nearPlaneClip && pm.visibleRays >= 5,
+                     "Clan Pavilion camera clears roofs via collision/cutout (vis=" +
+                         std::to_string(pm.visibleRays) + "/9)");
+        }
+
         sim.debugRestorePlayer();
         sim.debugTeleportPlayer(-0.6, 2.6);
         s.idle(4);
