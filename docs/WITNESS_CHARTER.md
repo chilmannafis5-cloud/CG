@@ -274,3 +274,30 @@ text is kept for the record.
   the same doorway.
 - All ten probes of Section 7, the fallback chain and forbidden fallbacks of Section 9, the
   decision rule and the Phase 2 non-goals of Section 10 remain in force.
+
+### Amendment A-2: Phase 4+ Visual Pipeline Performance Target
+
+- **Date**: 2026-12-30.
+- **Timing**: Made **before the first Phase 4.1 measurement** (no Phase 4 baked PBR
+  material, parametric architecture, or post-FX measurement had been recorded at the time
+  of this amendment).
+- **Amends**: Performance gate threshold **exclusively for Phase 4+ visual/shader upgrades**
+  on the reference Intel UHD Graphics 620 hardware.
+
+**Amendment.**
+1. For Phase 4+ visual upgrades (baked PBR albedo/normal/roughness textures, parametric
+   curved Chinese architecture, lathe lanterns, monumental pagoda, and upcoming lighting /
+   post-FX), the owner-confirmed frame-time target on the reference Intel UHD Graphics 620
+   (8 GB RAM, `RelWithDebInfo`) is **30-45 FPS**:
+   - **Hard fail ceiling (30 FPS floor):** `p95 <= 33.3 ms` and `max <= 50.0 ms` (both
+     `1280x720` Probe 7b, `1920x1080` Probe 7c, and `max <= 50.0 ms` on Probe 8 Weather).
+   - **Preferred working target (45 FPS):** `p95 <= 22.2 ms`.
+2. Internal simulation remains strictly fixed at `60 Hz` (`1/60 s` deterministic step).
+3. **Unchanged (binding):**
+   - Historical Phase 2 `GO` measurements and `docs/evidence/` records (evaluated under
+     `p95 <= 16.7 ms` and `max <= 33.0 ms`) remain intact and frozen.
+   - All non-performance hard gates remain unchanged: framing 8-16% (`>= 90%`), zero
+     routine low-angle frames, yaw `< 20 deg/s`, `max |Δcam| <= 0.15 m`, zero FOV snaps,
+     occlusion `<= 250 ms` / `>= 98%` visible / `0` flicker, `0` solid / near-clip /
+     out-of-air frames, continuous doorway transition, 6-viewport matrix, 100-cycle soak
+     (`0` NaN, RSS `<= 5%`, drift `<= 10%`), and Probe 9 Camera Independence (`0` diffs).

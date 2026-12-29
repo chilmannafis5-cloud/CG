@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (**Phase 3 COMPLETE + Phase 3.8 polish** — indoor camera pull-in with doorway glide & exterior GPU culling, plus enemy LOS & bounded pooled A* doorway pathfinding; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (**Phase 4.1 COMPLETE** — dark-xianxia startup-baked PBR materials, parametric curved Chinese architecture, lathe lanterns, colossal North fortress-pagoda, and Charter Amendment A-2; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -58,10 +58,10 @@ Current verification status:
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`**, **`RAW_DRAWTEXT_HITS=0`** |
 | `reverend_engine.exe --smoke` | **130 passed, 0 failed** (sim + Phase 3.8 LOS/doorway A*/indoor camera + identity/aptitude + dynamic NavGrid + Snapshot + forensics + DS2 + loadout/Rank + Lumberjack + Witness TPP) |
-| `build.bat capture` | **10 saved, 0 failed** (`02_proof_hall_doorway.png` & `03_proof_hall_interior.png` visually verified; clean `Segoe UI` HUD, zero transparent walls, rain culled indoors) |
+| `build.bat capture` | **10 saved, 0 failed** (Phase 4.1 PBR cobble/stone/plaster/timber/slate, curved eaves, lathe lanterns, North pagoda visually verified) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
 | `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `578b0e5f0c824b9e`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.8, `WATERFOX_PROCS=28`) | **11 passed, 0 failed** (`720p p50=8.95/p95=13.48/max=16.54 ms`, `1080p p50=11.19/p95=15.28/max=20.74 ms`, `P8 max=14.68 ms`, `P10 drift=9.2%`) |
+| `reverend_engine.exe --probe-witness` (Phase 4.1, Amendment A-2, `WATERFOX_PROCS=28`) | **11 passed, 0 failed** (`720p p50=9.89/p95=15.33 ms (65.3 FPS)/max=23.10 ms`, `1080p p50=13.83/p95=18.45 ms (54.2 FPS)/max=22.07 ms`, `P8 max=22.51 ms`, `P10 drift=-12.5%`) |
 | `reverend_engine.exe --soak 3` (Phase 3.8, `WATERFOX_PROCS=28`) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xeaeb4e9294f9132f`**, 23 villagers, 56 buildings, `enemies 62`, `wounded 10`, **`143.2 s`**) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
@@ -118,6 +118,8 @@ src/verify/probe_witness.cpp runProbeWitness: Phase 2.2+2.3 Probes 1-8 & 10 (vsy
 src/sim/simulation.hpp/.cpp standalone camera-independent Simulation + SimCommand
 src/sim/sim_village.cpp     village simulation, clock/schedules, villagers, resources, security
 src/witness/witness_camera.hpp/.cpp Candidate A True 3D Witness camera + 9-ray cutout occlusion
+src/witness/witness_materials.hpp/.cpp startup-baked procedural dark-xianxia PBR-lite textures
+src/witness/witness_mesh.hpp/.cpp   parametric curved Chinese eaves, lathe lanterns & North pagoda
 src/witness/witness_scene.hpp/.cpp  dual GLSL 330 Early-Z/cutout 3D compound renderer + rain/mist
 src/witness/witness_rig.hpp/.cpp    hierarchical articulated 3D character/villager/hound rigs
 src/witness/witness_mode.hpp/.cpp   sole interactive entry point (full TPP + --witness-slice)
@@ -324,7 +326,7 @@ Next, in the revised order:
      clean System UI (`Segoe UI`) typography across HUD & overlays (`RAW_DRAWTEXT_HITS=0`).
      Verified `smoke 127/0`, `slice 11/0`, `probe-camind 7/0` (`0c51ab46b2bb82b3`),
      `capture 10/0`, `soak 3 8/0` (`0xb1057ec760413104`, `40.0 s`), `probe-witness 11/0`.
-   - **3.8 (this commit — Phase 3.8 polish):** indoor camera pull-in (`12.0 -> 5.2 m` boom,
+   - **3.8 (`b5b3beb`):** indoor camera pull-in (`12.0 -> 5.2 m` boom,
      `4.80 -> 3.15 m` height) with physical ProofHall doorway glide and axis-separated
      final collision clamp (no see-through exterior walls indoors), exterior GPU culling
      when player and camera are enclosed inside `ProofHall` (skips landmark, distant ridges,
@@ -337,13 +339,25 @@ Next, in the revised order:
      (`578b0e5f0c824b9e`), `capture 10/0`, `soak 3 8/0` (`0xeaeb4e9294f9132f`, `143.2 s`),
      `probe-witness 11/0` (`720p p95=13.48 ms / max=16.54 ms`,
      `1080p p95=15.28 ms / max=20.74 ms`, `P8 max=14.68 ms`, `P10 drift=9.2%`).
-   - **Phase 4 (next):** dark-xianxia visual & 3D world upgrade (adapted from `ENGGINE--` V.1:
-     `4.1` `material_baker` + `mesh_builder` curved eaves/lanterns/bridges/pagoda over
-     Dual-Shader Early-Z; `4.2` `equation_light` cones + ACES Post-FX; `4.3` 2-bone IK +
-     Verlet cloth rig & VFX; `4.4` `FlatBvh`/`PhysicsWorld`). Owner-confirmed Phase 4+
-     target: **30–45 FPS** (`p95 <= 22–33 ms`) acceptable on Intel UHD Graphics 620
-     (internal simulation stays fixed 60 Hz; Phase 2 Charter thresholds untouched; formalize
-     via Charter Amendment A-2 before Phase 4.1 measurements).
+   - **4.1 (this commit):** formal Charter **Amendment A-2** (Phase 4+ target `30–45 FPS`,
+     `p95 <= 33.3 ms / max <= 50.0 ms`, Phase 2 history untouched) + adapted V.1 `ENGGINE--`
+     dark-xianxia startup-baked PBR-lite materials (`src/witness/witness_materials.{hpp,cpp}`:
+     `WetCobblestone`, `MossyStoneWall`, `WeatheredTimber`, `SlateRoofTile`,
+     `WeatheredPlaster`, `Plain` with Sobel normal + Roughness/Wetness/AO) and parametric
+     architecture (`src/witness/witness_mesh.{hpp,cpp}`: concave cubic Bézier curved Chinese
+     eaves with proportional ridge beams, lathe hanging lanterns, colossal 4-tier North
+     fortress-pagoda) over `CG`'s strict Dual-Shader Early-Z + deferred cutout pipeline
+     (world-space box-projected UVs, tangent-less cotangent normal perturbation guarded on
+     `Plain`, wetness specular glints, emissive lantern glow, safe shared-model teardown).
+     Visual capture audit caught and fixed oversized unit ridge beam scaling + horizontal
+     plank rings on vertical cylinders. Verified under `WATERFOX_PROCS=28`: **0 warnings**,
+     `DEAD_CODE_HITS=0`, `BOUNDARY_AUDIT_HITS=0`, `RAW_DRAWTEXT_HITS=0`, `smoke 130/0`,
+     `slice 11/0`, `probe-camind 7/0` (`578b0e5f0c824b9e`, unchanged!), `capture 10/0`,
+     `probe-witness 11/0` (`720p p95=15.33 ms / 65.3 FPS`, `1080p p95=18.45 ms / 54.2 FPS`,
+     `P8 max=22.51 ms`, `P10 drift=-12.5%`).
+   - **Phase 4.2 (next):** `EquationLight` volumetric lantern cones + ACES Filmic /
+     Vignette / Warm Bloom Post-FX (plus *RetroCrisp Bayer 4×4* toggle), followed by `4.3`
+     2-bone IK + Verlet cloth rig & VFX, and `4.4` `FlatBvh`/`PhysicsWorld`.
 4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands

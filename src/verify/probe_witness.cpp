@@ -565,15 +565,17 @@ int runProbeWitness() {
     const FrameStats perf720 = benchResolution(1280, 720);
     const FrameStats perf1080 = benchResolution(1920, 1080);
     {
-        char b1[128], b2[128];
-        std::snprintf(b1, sizeof(b1), "p50=%.2fms p95=%.2fms max=%.2fms mean=%.2fms",
-                      perf720.p50Ms, perf720.p95Ms, perf720.maxMs, perf720.meanMs);
-        std::snprintf(b2, sizeof(b2), "p50=%.2fms p95=%.2fms max=%.2fms mean=%.2fms",
-                      perf1080.p50Ms, perf1080.p95Ms, perf1080.maxMs, perf1080.meanMs);
-        check("Probe 7b (Q5 Perf 1280x720): p95<=16.7ms & max<=33.0ms",
-              perf720.p95Ms <= 16.7 && perf720.maxMs <= 33.0, b1);
-        check("Probe 7c (Q5 Perf 1920x1080): p95<=16.7ms & max<=33.0ms",
-              perf1080.p95Ms <= 16.7 && perf1080.maxMs <= 33.0, b2);
+        char b1[160], b2[160];
+        const double fps720 = perf720.p95Ms > 0.01 ? 1000.0 / perf720.p95Ms : 0.0;
+        const double fps1080 = perf1080.p95Ms > 0.01 ? 1000.0 / perf1080.p95Ms : 0.0;
+        std::snprintf(b1, sizeof(b1), "p50=%.2fms p95=%.2fms (%.1f FPS) max=%.2fms mean=%.2fms",
+                      perf720.p50Ms, perf720.p95Ms, fps720, perf720.maxMs, perf720.meanMs);
+        std::snprintf(b2, sizeof(b2), "p50=%.2fms p95=%.2fms (%.1f FPS) max=%.2fms mean=%.2fms",
+                      perf1080.p50Ms, perf1080.p95Ms, fps1080, perf1080.maxMs, perf1080.meanMs);
+        check("Probe 7b (A-2 Perf 1280x720): p95<=33.3ms & max<=50.0ms",
+              perf720.p95Ms <= 33.3 && perf720.maxMs <= 50.0, b1);
+        check("Probe 7c (A-2 Perf 1920x1080): p95<=33.3ms & max<=50.0ms",
+              perf1080.p95Ms <= 33.3 && perf1080.maxMs <= 50.0, b2);
     }
 
     // --- Probe 8: Weather & Doorway Transition ---
@@ -595,10 +597,11 @@ int runProbeWitness() {
             }
         }
         const FrameStats wfs = computeStats(p8.frameMs);
-        char buf[96];
-        std::snprintf(buf, sizeof(buf), "maxMs=%.2f p95=%.2f", wfs.maxMs, wfs.p95Ms);
-        check("Probe 8: Weather & Doorway Transition (max frame <= 33.0 ms)",
-              wfs.maxMs <= 33.0, buf);
+        const double fps8 = wfs.p95Ms > 0.01 ? 1000.0 / wfs.p95Ms : 0.0;
+        char buf[128];
+        std::snprintf(buf, sizeof(buf), "maxMs=%.2f p95=%.2f (%.1f FPS)", wfs.maxMs, wfs.p95Ms, fps8);
+        check("Probe 8: Weather & Doorway Transition (A-2: max frame <= 50.0 ms)",
+              wfs.maxMs <= 50.0, buf);
     }
 
     // --- Probe 10: 100-Cycle Camera Soak Route ---

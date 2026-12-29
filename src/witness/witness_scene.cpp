@@ -7,6 +7,7 @@
 
 #include "raymath.h"
 #include "rlgl.h"
+#include "witness/witness_mesh.hpp"
 #include "world/proof_slice.hpp"
 
 namespace re::witness {
@@ -24,6 +25,7 @@ uniform mat4 matModel;
 
 out vec3 fragWorldPos;
 out vec3 fragNormal;
+out vec2 fragTexCoord;
 out vec4 fragColor;
 
 void main() {
@@ -34,6 +36,7 @@ void main() {
                      normalize(matModel[1].xyz),
                      normalize(matModel[2].xyz));
     fragNormal = normalize(nmat * vertexNormal);
+    fragTexCoord = vertexTexCoord;
     fragColor = vertexColor;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
 }
@@ -44,61 +47,121 @@ constexpr const char* kWitnessFragOpaqueGLSL = R"GLSL(
 #version 330
 in vec3 fragWorldPos;
 in vec3 fragNormal;
+in vec2 fragTexCoord;
 in vec4 fragColor;
 
+uniform sampler2D texture0;      // Albedo
+uniform sampler2D mapNormal;     // Sobel tangent-space normal
+uniform sampler2D mapRoughness;  // R=roughness, G=wetness, B=texAO
 uniform vec4 colDiffuse;
+
 uniform vec3 uViewPos;
 uniform float uFlicker;
 uniform float uFogDensity;
 uniform vec3 uFogColor;
 uniform float uMistBaseY;
+uniform float uWorldUVScale;
+uniform float uEmissive;
 uniform vec4 uLamps[5];
 
 out vec4 finalColor;
 
-vec3 evalLamp(vec4 lamp, vec3 wp, vec3 N, vec3 baseCol, float flicker) {
+vec2 computeUV(vec3 wp, vec3 geomN, vec2 meshUV) {
+    if (uWorldUVScale <= 0.0001) return meshUV;
+    vec3 an = abs(geomN);
+    if (an.y >= an.x && an.y >= an.z) return wp.xz * uWorldUVScale;
+    if (an.x >= an.z) return wp.zy * uWorldUVScale;
+    return wp.xy * uWorldUVScale;
+}
+
+vec3 perturbNormal(vec3 N, vec3 worldPos, vec2 uv, vec3 mapN) {
+    vec3 dp1 = dFdx(worldPos);
+    vec3 dp2 = dFdy(worldPos);
+    vec2 duv1 = dFdx(uv);
+    vec2 duv2 = dFdy(uv);
+    vec3 dp2perp = cross(dp2, N);
+    vec3 dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    float invMax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
+    mat3 tbn = mat3(T * invMax, B * invMax, N);
+    return normalize(tbn * mapN);
+}
+
+vec3 evalLamp(vec4 lamp, vec3 wp, vec3 N, vec3 V, vec3 baseCol, float specExp, float wetness, float flicker) {
     vec3 toL = lamp.xyz - wp;
     float dist2 = dot(toL, toL);
     if (dist2 < 196.0) {
         float invD = inversesqrt(max(dist2, 0.0001));
         vec3 L = toL * invD;
-        float diff = max(dot(N, L), 0.25); // gentle wrap for timber glow
-        float att = 1.0 / (1.0 + 0.14 * dist2);
-        return baseCol * vec3(1.0, 0.68, 0.34) * (diff * att * lamp.w * flicker);
+        float diff = max(dot(N, L), 0.22); // gentle wrap for timber glow
+        float att = 1.0 / (1.0 + 0.13 * dist2);
+        vec3 lCol = vec3(1.0, 0.68, 0.34);
+        float energy = att * lamp.w * flicker;
+        vec3 outL = baseCol * lCol * (diff * energy);
+        if (wetness > 0.14) {
+            vec3 H = normalize(L + V);
+            float ndh = max(dot(N, H), 0.0);
+            float spec = pow(ndh, specExp) * wetness * 0.48;
+            outL += lCol * (spec * energy);
+        }
+        return outL;
     }
     return vec3(0.0);
 }
 
 void main() {
-    vec3 baseCol = colDiffuse.rgb * fragColor.rgb;
-    vec3 N = normalize(fragNormal);
-    vec3 V = normalize(uViewPos - fragWorldPos);
+    vec3 geomN = normalize(fragNormal);
+    vec2 uv = computeUV(fragWorldPos, geomN, fragTexCoord);
+    vec3 texCol = texture(texture0, uv).rgb;
+    vec3 rwa = texture(mapRoughness, uv).rgb;
+    float roughness = clamp(rwa.r, 0.08, 0.98);
+    float wetness = rwa.g;
+    float texAO = rwa.b;
 
-    // Pure ALU triangle-wave grain so stone/timber slabs carry weight without sin/cos.
-    vec3 q = abs(fract(fragWorldPos * vec3(0.37, 0.49, 0.31)) - 0.5) * 4.0 - 1.0;
-    float g = q.x * q.z + q.y * 0.5;
-    baseCol *= (0.94 + 0.04 * g);
+    vec3 baseCol = texCol * colDiffuse.rgb * fragColor.rgb * mix(0.68, 1.0, texAO);
 
-    // Cold overcast sky + damp clay hemisphere ambient.
-    float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 ambient = mix(vec3(0.09, 0.10, 0.11), vec3(0.24, 0.29, 0.32), hemi);
+    vec3 lit;
+    if (uEmissive > 0.01) {
+        lit = mix(baseCol * 0.45, baseCol * (1.08 + 0.06 * uFlicker), uEmissive);
+    } else {
+        vec3 rawN = texture(mapNormal, uv).xyz * 2.0 - 1.0;
+        vec3 N = geomN;
+        if (abs(rawN.x) + abs(rawN.y) > 0.02) {
+            N = perturbNormal(geomN, fragWorldPos, uv,
+                              normalize(vec3(rawN.xy * 0.55, max(0.25, rawN.z))));
+        }
+        vec3 V = normalize(uViewPos - fragWorldPos);
 
-    // Restrained high overcast directional key light (no harsh shadow maps).
-    vec3 sunDir = normalize(vec3(0.45, 0.82, 0.35));
-    float ndl = max(dot(N, sunDir), 0.0);
-    vec3 lit = baseCol * (ambient + vec3(0.28, 0.32, 0.35) * ndl);
+        // Cold overcast sky + damp clay hemisphere ambient.
+        float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 ambient = mix(vec3(0.09, 0.10, 0.11), vec3(0.25, 0.31, 0.34), hemi);
 
-    // Five rationed warm amber lantern lights (explicit unroll, zero dynamic indexing).
-    lit += evalLamp(uLamps[0], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[1], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[2], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[3], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[4], fragWorldPos, N, baseCol, uFlicker);
+        // Restrained high overcast directional key light (no harsh shadow maps).
+        vec3 sunDir = normalize(vec3(0.45, 0.82, 0.35));
+        float ndl = max(dot(N, sunDir), 0.0);
+        lit = baseCol * (ambient + vec3(0.29, 0.34, 0.37) * ndl);
 
-    // Subtle cold rim light for silhouette readability against dark mist.
-    float r = 1.0 - max(dot(N, V), 0.0);
-    float rim = r * r * r;
-    lit += vec3(0.06, 0.09, 0.11) * rim;
+        // Wetness specular sheen from overcast sky.
+        float specExp = mix(10.0, 64.0, (1.0 - roughness) * (0.45 + 0.55 * wetness));
+        if (wetness > 0.14) {
+            vec3 Hsun = normalize(sunDir + V);
+            float specSun = pow(max(dot(N, Hsun), 0.0), specExp) * wetness * 0.24;
+            lit += vec3(0.48, 0.58, 0.62) * specSun;
+        }
+
+        // Five rationed warm amber lantern lights (explicit unroll, zero dynamic indexing).
+        lit += evalLamp(uLamps[0], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[1], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[2], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[3], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[4], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+
+        // Subtle cold rim light for silhouette readability against dark mist.
+        float r = 1.0 - max(dot(geomN, V), 0.0);
+        float rim = r * r * r;
+        lit += vec3(0.06, 0.09, 0.11) * rim;
+    }
 
     // Dense exponential distance + fast rational low-lying height mist.
     float distCam = length(uViewPos - fragWorldPos);
@@ -118,15 +181,22 @@ constexpr const char* kWitnessFragCutoutGLSL = R"GLSL(
 #version 330
 in vec3 fragWorldPos;
 in vec3 fragNormal;
+in vec2 fragTexCoord;
 in vec4 fragColor;
 
+uniform sampler2D texture0;      // Albedo
+uniform sampler2D mapNormal;     // Sobel tangent-space normal
+uniform sampler2D mapRoughness;  // R=roughness, G=wetness, B=texAO
 uniform vec4 colDiffuse;
+
 uniform vec3 uViewPos;
 uniform float uCutoutAlpha;
 uniform float uFlicker;
 uniform float uFogDensity;
 uniform vec3 uFogColor;
 uniform float uMistBaseY;
+uniform float uWorldUVScale;
+uniform float uEmissive;
 uniform vec4 uLamps[5];
 
 out vec4 finalColor;
@@ -138,21 +208,51 @@ const float kBayer[16] = float[16](
     15.0/16.0,  7.0/16.0, 13.0/16.0,  5.0/16.0
 );
 
-// 4x4 Bayer ordered dither threshold in [0, 1).
 float bayer4x4(vec2 p) {
     ivec2 ip = ivec2(p) & 3;
     return kBayer[ip.y * 4 + ip.x];
 }
 
-vec3 evalLamp(vec4 lamp, vec3 wp, vec3 N, vec3 baseCol, float flicker) {
+vec2 computeUV(vec3 wp, vec3 geomN, vec2 meshUV) {
+    if (uWorldUVScale <= 0.0001) return meshUV;
+    vec3 an = abs(geomN);
+    if (an.y >= an.x && an.y >= an.z) return wp.xz * uWorldUVScale;
+    if (an.x >= an.z) return wp.zy * uWorldUVScale;
+    return wp.xy * uWorldUVScale;
+}
+
+vec3 perturbNormal(vec3 N, vec3 worldPos, vec2 uv, vec3 mapN) {
+    vec3 dp1 = dFdx(worldPos);
+    vec3 dp2 = dFdy(worldPos);
+    vec2 duv1 = dFdx(uv);
+    vec2 duv2 = dFdy(uv);
+    vec3 dp2perp = cross(dp2, N);
+    vec3 dp1perp = cross(N, dp1);
+    vec3 T = dp2perp * duv1.x + dp1perp * duv2.x;
+    vec3 B = dp2perp * duv1.y + dp1perp * duv2.y;
+    float invMax = inversesqrt(max(dot(T, T), dot(B, B)) + 1e-8);
+    mat3 tbn = mat3(T * invMax, B * invMax, N);
+    return normalize(tbn * mapN);
+}
+
+vec3 evalLamp(vec4 lamp, vec3 wp, vec3 N, vec3 V, vec3 baseCol, float specExp, float wetness, float flicker) {
     vec3 toL = lamp.xyz - wp;
     float dist2 = dot(toL, toL);
     if (dist2 < 196.0) {
         float invD = inversesqrt(max(dist2, 0.0001));
         vec3 L = toL * invD;
-        float diff = max(dot(N, L), 0.25); // gentle wrap for timber glow
-        float att = 1.0 / (1.0 + 0.14 * dist2);
-        return baseCol * vec3(1.0, 0.68, 0.34) * (diff * att * lamp.w * flicker);
+        float diff = max(dot(N, L), 0.22);
+        float att = 1.0 / (1.0 + 0.13 * dist2);
+        vec3 lCol = vec3(1.0, 0.68, 0.34);
+        float energy = att * lamp.w * flicker;
+        vec3 outL = baseCol * lCol * (diff * energy);
+        if (wetness > 0.14) {
+            vec3 H = normalize(L + V);
+            float ndh = max(dot(N, H), 0.0);
+            float spec = pow(ndh, specExp) * wetness * 0.48;
+            outL += lCol * (spec * energy);
+        }
+        return outL;
     }
     return vec3(0.0);
 }
@@ -163,37 +263,52 @@ void main() {
         if (bayer4x4(gl_FragCoord.xy) > uCutoutAlpha) discard;
     }
 
-    vec3 baseCol = colDiffuse.rgb * fragColor.rgb;
-    vec3 N = normalize(fragNormal);
-    vec3 V = normalize(uViewPos - fragWorldPos);
+    vec3 geomN = normalize(fragNormal);
+    vec2 uv = computeUV(fragWorldPos, geomN, fragTexCoord);
+    vec3 texCol = texture(texture0, uv).rgb;
+    vec3 rwa = texture(mapRoughness, uv).rgb;
+    float roughness = clamp(rwa.r, 0.08, 0.98);
+    float wetness = rwa.g;
+    float texAO = rwa.b;
 
-    // Pure ALU triangle-wave grain so stone/timber slabs carry weight without sin/cos.
-    vec3 q = abs(fract(fragWorldPos * vec3(0.37, 0.49, 0.31)) - 0.5) * 4.0 - 1.0;
-    float g = q.x * q.z + q.y * 0.5;
-    baseCol *= (0.94 + 0.04 * g);
+    vec3 baseCol = texCol * colDiffuse.rgb * fragColor.rgb * mix(0.68, 1.0, texAO);
 
-    // Cold overcast sky + damp clay hemisphere ambient.
-    float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
-    vec3 ambient = mix(vec3(0.09, 0.10, 0.11), vec3(0.24, 0.29, 0.32), hemi);
+    vec3 lit;
+    if (uEmissive > 0.01) {
+        lit = mix(baseCol * 0.45, baseCol * (1.08 + 0.06 * uFlicker), uEmissive);
+    } else {
+        vec3 rawN = texture(mapNormal, uv).xyz * 2.0 - 1.0;
+        vec3 N = geomN;
+        if (abs(rawN.x) + abs(rawN.y) > 0.02) {
+            N = perturbNormal(geomN, fragWorldPos, uv,
+                              normalize(vec3(rawN.xy * 0.55, max(0.25, rawN.z))));
+        }
+        vec3 V = normalize(uViewPos - fragWorldPos);
 
-    // Restrained high overcast directional key light (no harsh shadow maps).
-    vec3 sunDir = normalize(vec3(0.45, 0.82, 0.35));
-    float ndl = max(dot(N, sunDir), 0.0);
-    vec3 lit = baseCol * (ambient + vec3(0.28, 0.32, 0.35) * ndl);
+        float hemi = clamp(N.y * 0.5 + 0.5, 0.0, 1.0);
+        vec3 ambient = mix(vec3(0.09, 0.10, 0.11), vec3(0.25, 0.31, 0.34), hemi);
+        vec3 sunDir = normalize(vec3(0.45, 0.82, 0.35));
+        float ndl = max(dot(N, sunDir), 0.0);
+        lit = baseCol * (ambient + vec3(0.29, 0.34, 0.37) * ndl);
 
-    // Five rationed warm amber lantern lights (explicit unroll, zero dynamic indexing).
-    lit += evalLamp(uLamps[0], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[1], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[2], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[3], fragWorldPos, N, baseCol, uFlicker);
-    lit += evalLamp(uLamps[4], fragWorldPos, N, baseCol, uFlicker);
+        float specExp = mix(10.0, 64.0, (1.0 - roughness) * (0.45 + 0.55 * wetness));
+        if (wetness > 0.14) {
+            vec3 Hsun = normalize(sunDir + V);
+            float specSun = pow(max(dot(N, Hsun), 0.0), specExp) * wetness * 0.24;
+            lit += vec3(0.48, 0.58, 0.62) * specSun;
+        }
 
-    // Subtle cold rim light for silhouette readability against dark mist.
-    float r = 1.0 - max(dot(N, V), 0.0);
-    float rim = r * r * r;
-    lit += vec3(0.06, 0.09, 0.11) * rim;
+        lit += evalLamp(uLamps[0], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[1], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[2], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[3], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
+        lit += evalLamp(uLamps[4], fragWorldPos, N, V, baseCol, specExp, wetness, uFlicker);
 
-    // Dense exponential distance + fast rational low-lying height mist.
+        float r = 1.0 - max(dot(geomN, V), 0.0);
+        float rim = r * r * r;
+        lit += vec3(0.06, 0.09, 0.11) * rim;
+    }
+
     float distCam = length(uViewPos - fragWorldPos);
     float fz = distCam * uFogDensity;
     float distFog = 1.0 - exp(-fz * fz * 1.15);
@@ -224,6 +339,18 @@ Color mulShade(Color c, float s) {
     };
 }
 
+void unloadSharedModel(Model& model) {
+    if (model.meshCount == 0 && model.materialCount == 0) return;
+    if (model.materials != nullptr && model.materialCount > 0) {
+        model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = Texture2D{};
+        model.materials[0].maps[MATERIAL_MAP_NORMAL].texture = Texture2D{};
+        model.materials[0].maps[MATERIAL_MAP_ROUGHNESS].texture = Texture2D{};
+        model.materials[0].shader = Shader{};
+    }
+    UnloadModel(model);
+    model = Model{};
+}
+
 }  // namespace
 
 WitnessScene::~WitnessScene() { shutdown(); }
@@ -237,12 +364,19 @@ bool WitnessScene::init() {
             std::printf("[witness] ERROR: failed to compile Witness %s GLSL shader\n", label);
             return false;
         }
+        if (ws.shader.locs != nullptr) {
+            ws.shader.locs[SHADER_LOC_MAP_NORMAL] = GetShaderLocation(ws.shader, "mapNormal");
+            ws.shader.locs[SHADER_LOC_MAP_ROUGHNESS] =
+                GetShaderLocation(ws.shader, "mapRoughness");
+        }
         ws.locViewPos = GetShaderLocation(ws.shader, "uViewPos");
         ws.locCutoutAlpha = GetShaderLocation(ws.shader, "uCutoutAlpha");
         ws.locFlicker = GetShaderLocation(ws.shader, "uFlicker");
         ws.locFogDensity = GetShaderLocation(ws.shader, "uFogDensity");
         ws.locFogColor = GetShaderLocation(ws.shader, "uFogColor");
         ws.locMistBaseY = GetShaderLocation(ws.shader, "uMistBaseY");
+        ws.locWorldUVScale = GetShaderLocation(ws.shader, "uWorldUVScale");
+        ws.locEmissive = GetShaderLocation(ws.shader, "uEmissive");
         ws.locLamps = GetShaderLocation(ws.shader, "uLamps");
         if (ws.locLamps < 0) ws.locLamps = GetShaderLocation(ws.shader, "uLamps[0]");
         return true;
@@ -260,19 +394,137 @@ bool WitnessScene::init() {
     // Upload static fog constants once per shader.
     const float fogDensity = 0.021f;
     const float fogColor[3] = {0.102f, 0.141f, 0.165f};
-    SetShaderValue(opaqueShader_.shader, opaqueShader_.locFogDensity, &fogDensity,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(opaqueShader_.shader, opaqueShader_.locFogColor, fogColor, SHADER_UNIFORM_VEC3);
-    SetShaderValue(cutoutShader_.shader, cutoutShader_.locFogDensity, &fogDensity,
-                   SHADER_UNIFORM_FLOAT);
-    SetShaderValue(cutoutShader_.shader, cutoutShader_.locFogColor, fogColor, SHADER_UNIFORM_VEC3);
+    const float zeroF = 0.0f;
+    for (const WitnessShader* ws : {&opaqueShader_, &cutoutShader_}) {
+        SetShaderValue(ws->shader, ws->locFogDensity, &fogDensity, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(ws->shader, ws->locFogColor, fogColor, SHADER_UNIFORM_VEC3);
+        SetShaderValue(ws->shader, ws->locWorldUVScale, &zeroF, SHADER_UNIFORM_FLOAT);
+        SetShaderValue(ws->shader, ws->locEmissive, &zeroF, SHADER_UNIFORM_FLOAT);
+    }
 
+    // Startup-bake procedural dark-xianxia PBR-lite textures.
+    for (size_t i = 0; i < materials_.size(); ++i) {
+        const auto kind = static_cast<WitnessMaterialKind>(i);
+        const BakedMaterialData baked = bakeWitnessMaterial(kind, 256, 0x51a7e911U + static_cast<uint32_t>(i) * 97U);
+        materials_[i] = uploadWitnessMaterial(baked);
+        if (!materials_[i].loaded) {
+            std::printf("[witness] ERROR: failed to upload procedural material %zu\n", i);
+            shutdown();
+            return false;
+        }
+    }
+
+    // Primitive models.
     unitCube_ = LoadModelFromMesh(GenMeshCube(1.0f, 1.0f, 1.0f));
     unitCyl_ = LoadModelFromMesh(GenMeshCylinder(1.0f, 1.0f, 12));
     unitCube_.materials[0].shader = opaqueShader_.shader;
     unitCyl_.materials[0].shader = opaqueShader_.shader;
+    applyMaterialToModel(unitCube_, WitnessMaterialKind::Plain);
+    applyMaterialToModel(unitCyl_, WitnessMaterialKind::Plain);
 
-    cutoutQueue_.reserve(32);
+    // ProofHall parametric curved Chinese roof halves (matching WitnessCamera cutout envelopes).
+    const float y0 = kTerraceY;
+    {
+        CurvedRoofParams rp;
+        rp.center = {-13.0f, y0, 98.0f};
+        rp.halfWidth = 6.9f;
+        rp.halfDepth = 7.9f;
+        rp.baseY = 5.05f;
+        rp.ridgeHeight = 2.95f;
+        rp.eaveCurveLift = 0.55f;
+        rp.thickness = 0.28f;
+        rp.slopeSegments = 8;
+        rp.ridgeSegments = 6;
+        rp.tileColor = {236, 240, 242, 255};
+        rp.trimColor = {128, 114, 102, 255};
+
+        MeshBuilder mbW;
+        mbW.addCurvedChineseRoofHalf(rp, -1.0f, true);
+        proofHallRoofWest_ = uploadParametricModel(mbW.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(proofHallRoofWest_, WitnessMaterialKind::SlateRoofTile);
+
+        MeshBuilder mbE;
+        mbE.addCurvedChineseRoofHalf(rp, +1.0f, true);
+        proofHallRoofEast_ = uploadParametricModel(mbE.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(proofHallRoofEast_, WitnessMaterialKind::SlateRoofTile);
+    }
+
+    // Double-tiered South Gate curved Chinese roof (built with ridge along Z, drawn rotated 90 deg Y).
+    {
+        MeshBuilder mb;
+        CurvedRoofParams lower;
+        lower.center = {0.0f, 0.0f, 0.0f};
+        lower.halfWidth = 2.65f;
+        lower.halfDepth = 7.0f;
+        lower.baseY = 6.6f;
+        lower.ridgeHeight = 1.65f;
+        lower.eaveCurveLift = 0.45f;
+        lower.thickness = 0.24f;
+        lower.slopeSegments = 6;
+        lower.ridgeSegments = 5;
+        lower.tileColor = {236, 240, 242, 255};
+        lower.trimColor = {118, 106, 94, 255};
+        mb.addCurvedChineseRoof(lower);
+
+        CurvedRoofParams upper = lower;
+        upper.halfWidth = 2.15f;
+        upper.halfDepth = 5.6f;
+        upper.baseY = 8.4f;
+        upper.ridgeHeight = 1.45f;
+        upper.eaveCurveLift = 0.42f;
+        mb.addCurvedChineseRoof(upper);
+
+        southGateRoof_ = uploadParametricModel(mb.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(southGateRoof_, WitnessMaterialKind::SlateRoofTile);
+    }
+
+    // Normalized unit curved Chinese roof for compound Halls/Houses/Towers/Gates.
+    {
+        MeshBuilder mb;
+        CurvedRoofParams u;
+        u.center = {0.0f, 0.0f, 0.0f};
+        u.halfWidth = 0.5f;
+        u.halfDepth = 0.5f;
+        u.baseY = 0.0f;
+        u.ridgeHeight = 1.0f;
+        u.eaveCurveLift = 0.22f;
+        u.thickness = 0.14f;
+        u.slopeSegments = 5;
+        u.ridgeSegments = 3;
+        u.tileColor = {236, 240, 242, 255};
+        u.trimColor = {124, 112, 98, 255};
+        mb.addCurvedChineseRoof(u);
+        compoundGableRoof_ = uploadParametricModel(mb.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(compoundGableRoof_, WitnessMaterialKind::SlateRoofTile);
+    }
+
+    // Lathe-turned hanging lantern (iron frame + warm glowing silk body).
+    {
+        MeshBuilder mbF;
+        mbF.addHangingLanternFrame({0.0f, 0.0f, 0.0f}, 1.0f, {42, 36, 32, 255});
+        lanternFrame_ = uploadParametricModel(mbF.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(lanternFrame_, WitnessMaterialKind::Plain);
+
+        MeshBuilder mbG;
+        mbG.addHangingLanternBody({0.0f, 0.0f, 0.0f}, 1.0f, {242, 174, 88, 255});
+        lanternGlow_ = uploadParametricModel(mbG.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(lanternGlow_, WitnessMaterialKind::Plain);
+    }
+
+    // Colossal North world-spine fortress-pagoda landmark split by material channel.
+    {
+        MeshBuilder mbStone, mbTimber, mbRoof;
+        MeshBuilder::addPagodaLandmark({0.0f, 8.0f, -138.0f}, 19.0f, 4, 19.0f, 0.76f, 5.5f,
+                                       mbStone, mbTimber, mbRoof);
+        northPagodaStone_ = uploadParametricModel(mbStone.mesh(), opaqueShader_.shader);
+        northPagodaTimber_ = uploadParametricModel(mbTimber.mesh(), opaqueShader_.shader);
+        northPagodaRoof_ = uploadParametricModel(mbRoof.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(northPagodaStone_, WitnessMaterialKind::MossyStoneWall);
+        applyMaterialToModel(northPagodaTimber_, WitnessMaterialKind::WeatheredTimber);
+        applyMaterialToModel(northPagodaRoof_, WitnessMaterialKind::SlateRoofTile);
+    }
+
+    cutoutQueue_.reserve(48);
 
     // Load clean System UI typography (Segoe UI, fallback Spectral).
     auto tryLoadUiFont = [](const char* path, int pxSize, Font& out) -> bool {
@@ -299,9 +551,22 @@ bool WitnessScene::init() {
 }
 
 void WitnessScene::shutdown() {
-    if (!ready_) return;
-    UnloadModel(unitCube_);
-    UnloadModel(unitCyl_);
+    unloadSharedModel(unitCube_);
+    unloadSharedModel(unitCyl_);
+    unloadSharedModel(proofHallRoofWest_);
+    unloadSharedModel(proofHallRoofEast_);
+    unloadSharedModel(southGateRoof_);
+    unloadSharedModel(compoundGableRoof_);
+    unloadSharedModel(lanternFrame_);
+    unloadSharedModel(lanternGlow_);
+    unloadSharedModel(northPagodaStone_);
+    unloadSharedModel(northPagodaTimber_);
+    unloadSharedModel(northPagodaRoof_);
+
+    for (WitnessMaterialSet& ms : materials_) {
+        unloadWitnessMaterial(ms);
+    }
+
     if (uiFontLoaded_) {
         UnloadFont(uiFont_);
         uiFontLoaded_ = false;
@@ -323,6 +588,28 @@ void WitnessScene::shutdown() {
     cutoutQueue_.clear();
 }
 
+void WitnessScene::applyMaterialToModel(Model& model, WitnessMaterialKind mat) {
+    if (model.materialCount <= 0 || model.materials == nullptr) return;
+    const WitnessMaterialSet& ms = materials_[static_cast<size_t>(mat)];
+    model.materials[0].maps[MATERIAL_MAP_DIFFUSE].texture = ms.albedo;
+    model.materials[0].maps[MATERIAL_MAP_NORMAL].texture = ms.normal;
+    model.materials[0].maps[MATERIAL_MAP_ROUGHNESS].texture = ms.roughness;
+}
+
+void WitnessScene::uploadSurfaceParams(const WitnessShader& ws, float worldUVScale, float emissive) {
+    const bool isOpaque = (ws.shader.id == opaqueShader_.shader.id);
+    float& lastUV = isOpaque ? lastOpaqueUVScale_ : lastCutoutUVScale_;
+    float& lastEm = isOpaque ? lastOpaqueEmissive_ : lastCutoutEmissive_;
+    if (std::fabs(worldUVScale - lastUV) > 1e-4f) {
+        SetShaderValue(ws.shader, ws.locWorldUVScale, &worldUVScale, SHADER_UNIFORM_FLOAT);
+        lastUV = worldUVScale;
+    }
+    if (std::fabs(emissive - lastEm) > 1e-4f) {
+        SetShaderValue(ws.shader, ws.locEmissive, &emissive, SHADER_UNIFORM_FLOAT);
+        lastEm = emissive;
+    }
+}
+
 void WitnessScene::buildCompoundCache(const World& world) {
     compoundProps_.clear();
     compoundLanterns_.clear();
@@ -336,7 +623,7 @@ void WitnessScene::buildCompoundCache(const World& world) {
 
     // Single source of truth: read every authored settlement prop from re::villageProps().
     for (const Prop& p : villageProps()) {
-        if (p.kind == PropKind::Wall) continue;      // rendered as 6 merged perimeter slabs
+        if (p.kind == PropKind::Wall) continue;      // rendered as merged perimeter slabs
         if (p.kind == PropKind::ProofHall) continue; // rendered by drawProofHall(cam)
         if (p.kind == PropKind::Gate && p.z > 100.0) continue;  // South Gate by drawSouthGateAndWalls
 
@@ -358,15 +645,17 @@ void WitnessScene::buildCompoundCache(const World& world) {
     cacheBuilt_ = true;
 }
 
-void WitnessScene::drawBox(Vector3 bmin, Vector3 bmax, Color tint, float cutoutAlpha) {
+void WitnessScene::drawBox(Vector3 bmin, Vector3 bmax, Color tint, float cutoutAlpha,
+                           WitnessMaterialKind mat, float worldUVScale, float emissive) {
     const Vector3 center{(bmin.x + bmax.x) * 0.5f, (bmin.y + bmax.y) * 0.5f,
                          (bmin.z + bmax.z) * 0.5f};
     const Vector3 size{bmax.x - bmin.x, bmax.y - bmin.y, bmax.z - bmin.z};
-    drawBoxCenter(center, size, tint, cutoutAlpha);
+    drawBoxCenter(center, size, tint, cutoutAlpha, 0.0f, 0.0f, 0.0f, mat, worldUVScale, emissive);
 }
 
 void WitnessScene::drawBoxCenter(Vector3 center, Vector3 size, Color tint, float cutoutAlpha,
-                                 float rotX, float rotY, float rotZ) {
+                                 float rotX, float rotY, float rotZ,
+                                 WitnessMaterialKind mat, float worldUVScale, float emissive) {
     if (cutoutAlpha < 0.99f) {
         CutoutDraw cd;
         cd.pos = center;
@@ -376,10 +665,15 @@ void WitnessScene::drawBoxCenter(Vector3 center, Vector3 size, Color tint, float
         cd.rotZ = rotZ;
         cd.tint = tint;
         cd.alpha = cutoutAlpha;
+        cd.material = mat;
+        cd.worldUVScale = worldUVScale;
+        cd.emissive = emissive;
         cd.kind = 0;
         cutoutQueue_.push_back(cd);
         return;
     }
+    applyMaterialToModel(unitCube_, mat);
+    uploadSurfaceParams(opaqueShader_, worldUVScale, emissive);
     unitCube_.transform = MatrixIdentity();
     if (std::fabs(rotX) > 1e-4f) {
         DrawModelEx(unitCube_, center, {1.0f, 0.0f, 0.0f}, rotX, size, tint);
@@ -396,29 +690,67 @@ void WitnessScene::drawBoxMatrix(const Matrix& worldMat, Color tint, float cutou
         cd.mat = worldMat;
         cd.tint = tint;
         cd.alpha = cutoutAlpha;
+        cd.material = WitnessMaterialKind::Plain;
         cd.kind = 1;
         cutoutQueue_.push_back(cd);
         return;
     }
+    applyMaterialToModel(unitCube_, WitnessMaterialKind::Plain);
+    uploadSurfaceParams(opaqueShader_, 0.0f, 0.0f);
     unitCube_.transform = worldMat;
     DrawModel(unitCube_, {0.0f, 0.0f, 0.0f}, 1.0f, tint);
     unitCube_.transform = MatrixIdentity();
 }
 
 void WitnessScene::drawCyl(float x, float z, float yMin, float yMax, float radius, Color tint,
-                           float cutoutAlpha) {
+                           float cutoutAlpha, WitnessMaterialKind mat, float worldUVScale) {
     if (cutoutAlpha < 0.99f) {
         CutoutDraw cd;
         cd.pos = {x, yMin, z};
         cd.size = {radius, yMax - yMin, radius};
         cd.tint = tint;
         cd.alpha = cutoutAlpha;
+        cd.material = mat;
+        cd.worldUVScale = worldUVScale;
         cd.kind = 2;
         cutoutQueue_.push_back(cd);
         return;
     }
+    applyMaterialToModel(unitCyl_, mat);
+    uploadSurfaceParams(opaqueShader_, worldUVScale, 0.0f);
     const float h = yMax - yMin;
     DrawModelEx(unitCyl_, {x, yMin, z}, {0.0f, 1.0f, 0.0f}, 0.0f, {radius, h, radius}, tint);
+}
+
+void WitnessScene::drawParametricModel(Model& model, Vector3 pos, Vector3 scale, float rotYDeg,
+                                       Color tint, WitnessMaterialKind mat, float cutoutAlpha,
+                                       float worldUVScale, float emissive) {
+    if (cutoutAlpha < 0.99f) {
+        CutoutDraw cd;
+        cd.model = &model;
+        cd.pos = pos;
+        cd.size = scale;
+        cd.rotY = rotYDeg;
+        cd.tint = tint;
+        cd.alpha = cutoutAlpha;
+        cd.material = mat;
+        cd.worldUVScale = worldUVScale;
+        cd.emissive = emissive;
+        cd.kind = 3;
+        cutoutQueue_.push_back(cd);
+        return;
+    }
+    model.materials[0].shader = opaqueShader_.shader;
+    applyMaterialToModel(model, mat);
+    uploadSurfaceParams(opaqueShader_, worldUVScale, emissive);
+    DrawModelEx(model, pos, {0.0f, 1.0f, 0.0f}, rotYDeg, scale, tint);
+}
+
+void WitnessScene::drawLantern(Vector3 hookPos, float scale, float cutoutAlpha) {
+    drawParametricModel(lanternFrame_, hookPos, {scale, scale, scale}, 0.0f, WHITE,
+                        WitnessMaterialKind::Plain, cutoutAlpha, 0.0f, 0.0f);
+    drawParametricModel(lanternGlow_, hookPos, {scale, scale, scale}, 0.0f, WHITE,
+                        WitnessMaterialKind::Plain, cutoutAlpha, 0.0f, 0.85f);
 }
 
 void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
@@ -437,31 +769,36 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
     }
 
     const float y0 = kTerraceY;
-    // Restrained mineral & earth palette.
+    // Restrained mineral & earth palette (Plain surfaces).
     const Color dampClay{58, 60, 54, 255};
     const Color dampClayMid{54, 57, 52, 255};
     const Color dampClayUpper{50, 54, 50, 255};
-    const Color cliffStone{60, 62, 60, 255};
-    const Color flagstone{84, 86, 82, 255};
-    const Color flagstoneDark{66, 68, 64, 255};
-    const Color darkWoodFloor{78, 60, 46, 255};
     const Color soilRow{72, 62, 46, 255};
     const Color ridgeDark{42, 49, 52, 255};
-    const Color wallStone{74, 78, 76, 255};
-    const Color wallPlinth{54, 56, 54, 255};
+    // Gentle near-white tints for baked PBR textures (prevents double-darkening).
+    const Color cobbleTint{236, 240, 238, 255};
+    const Color cobbleDarkTint{206, 212, 210, 255};
+    const Color stoneTint{228, 232, 230, 255};
+    const Color plinthTint{188, 192, 190, 255};
+    const Color timberFloorTint{224, 214, 202, 255};
 
     // Expansive damp earth Lower terrace floor (y = -8.0).
     drawBox({-180.0f, y0 - 0.5f, 37.5f}, {180.0f, y0, 190.0f}, dampClay);
 
-    // Mid terrace (y = 0.0), South cliff, South stairway, and crop plots (emerge north of Proof Slice).
+    // Mid terrace (y = 0.0), South cliff, South stairway, and crop plots.
     if (!indoorCull && tgt.z < 88.0f) {
         drawBox({-152.0f, -0.5f, -37.5f}, {152.0f, 0.0f, 37.5f}, dampClayMid);
-        drawBox({-152.0f, -8.0f, 37.1f}, {-7.0f, 0.1f, 38.3f}, cliffStone);
-        drawBox({7.0f, -8.0f, 37.1f}, {152.0f, 0.1f, 38.3f}, cliffStone);
+        drawBox({-152.0f, -8.0f, 37.1f}, {-7.0f, 0.1f, 38.3f}, stoneTint, 1.0f,
+                WitnessMaterialKind::MossyStoneWall, 0.28f);
+        drawBox({7.0f, -8.0f, 37.1f}, {152.0f, 0.1f, 38.3f}, stoneTint, 1.0f,
+                WitnessMaterialKind::MossyStoneWall, 0.28f);
         // South grand stairway ramp (z: 30.5 -> 44.5, y: 0 -> -8, len 16.12 m).
-        drawBoxCenter({0.0f, -4.0f, 37.5f}, {14.0f, 0.36f, 16.13f}, flagstoneDark, 1.0f, 29.745f);
-        drawBoxCenter({-7.2f, -3.5f, 37.5f}, {0.45f, 1.15f, 16.13f}, wallPlinth, 1.0f, 29.745f);
-        drawBoxCenter({ 7.2f, -3.5f, 37.5f}, {0.45f, 1.15f, 16.13f}, wallPlinth, 1.0f, 29.745f);
+        drawBoxCenter({0.0f, -4.0f, 37.5f}, {14.0f, 0.36f, 16.13f}, cobbleDarkTint, 1.0f,
+                      29.745f, 0.0f, 0.0f, WitnessMaterialKind::WetCobblestone, 0.44f);
+        drawBoxCenter({-7.2f, -3.5f, 37.5f}, {0.45f, 1.15f, 16.13f}, plinthTint, 1.0f,
+                      29.745f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+        drawBoxCenter({ 7.2f, -3.5f, 37.5f}, {0.45f, 1.15f, 16.13f}, plinthTint, 1.0f,
+                      29.745f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
         if (tgt.x > -30.0f) {
             for (int i = 0; i < kCropPlotCount; ++i) {
                 const float px = static_cast<float>(kCropPlots[i].x);
@@ -474,35 +811,40 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
     // Upper terrace (y = +8.0), North cliff, and North grand stairway.
     if (!indoorCull && tgt.z < 28.0f) {
         drawBox({-152.0f, 7.5f, -160.0f}, {152.0f, 8.0f, -37.5f}, dampClayUpper);
-        drawBox({-152.0f, 0.0f, -37.9f}, {-7.0f, 8.1f, -36.7f}, cliffStone);
-        drawBox({7.0f, 0.0f, -37.9f}, {152.0f, 8.1f, -36.7f}, cliffStone);
+        drawBox({-152.0f, 0.0f, -37.9f}, {-7.0f, 8.1f, -36.7f}, stoneTint, 1.0f,
+                WitnessMaterialKind::MossyStoneWall, 0.28f);
+        drawBox({7.0f, 0.0f, -37.9f}, {152.0f, 8.1f, -36.7f}, stoneTint, 1.0f,
+                WitnessMaterialKind::MossyStoneWall, 0.28f);
         // North grand stairway ramp (z: -44.5 -> -30.5, y: +8 -> 0, len 16.12 m).
-        drawBoxCenter({0.0f, 4.0f, -37.5f}, {14.0f, 0.36f, 16.13f}, flagstoneDark, 1.0f, 29.745f);
-        drawBoxCenter({-7.2f, 4.5f, -37.5f}, {0.45f, 1.15f, 16.13f}, wallPlinth, 1.0f, 29.745f);
-        drawBoxCenter({ 7.2f, 4.5f, -37.5f}, {0.45f, 1.15f, 16.13f}, wallPlinth, 1.0f, 29.745f);
+        drawBoxCenter({0.0f, 4.0f, -37.5f}, {14.0f, 0.36f, 16.13f}, cobbleDarkTint, 1.0f,
+                      29.745f, 0.0f, 0.0f, WitnessMaterialKind::WetCobblestone, 0.44f);
+        drawBoxCenter({-7.2f, 4.5f, -37.5f}, {0.45f, 1.15f, 16.13f}, plinthTint, 1.0f,
+                      29.745f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+        drawBoxCenter({ 7.2f, 4.5f, -37.5f}, {0.45f, 1.15f, 16.13f}, plinthTint, 1.0f,
+                      29.745f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
     }
 
-    // Grand avenue flagstones (Lower terrace Proof Slice segment).
-    drawBox({-4.0f, y0 - 0.01f, 60.0f}, {4.0f, y0 + 0.03f, 134.0f}, flagstoneDark);
-    for (int z = 62; z < 132; z += 4) {
-        drawBox({-3.6f, y0 + 0.01f, static_cast<float>(z)},
-                {3.6f, y0 + 0.04f, static_cast<float>(z + 3)},
-                ((z / 4) & 1) ? flagstone : mulShade(flagstone, 0.90f));
-    }
+    // Grand avenue wet cobblestones (Lower terrace Proof Slice segment).
+    drawBox({-4.0f, y0 - 0.01f, 60.0f}, {4.0f, y0 + 0.035f, 134.0f}, cobbleTint, 1.0f,
+            WitnessMaterialKind::WetCobblestone, 0.44f);
 
-    // Central avenue flagstones on Mid and Upper terraces (culled in Proof Slice).
+    // Central avenue wet cobblestones on Mid and Upper terraces.
     if (tgt.z < 70.0f) {
-        drawBox({-3.8f, -0.01f, -30.5f}, {3.8f, 0.03f, 30.5f}, flagstoneDark);
+        drawBox({-3.8f, -0.01f, -30.5f}, {3.8f, 0.035f, 30.5f}, cobbleTint, 1.0f,
+                WitnessMaterialKind::WetCobblestone, 0.44f);
     }
     if (tgt.z < 10.0f) {
-        drawBox({-3.8f, 7.99f, -112.0f}, {3.8f, 8.03f, -44.5f}, flagstoneDark);
+        drawBox({-3.8f, 7.99f, -112.0f}, {3.8f, 8.035f, -44.5f}, cobbleTint, 1.0f,
+                WitnessMaterialKind::WetCobblestone, 0.44f);
     }
 
-    // ProofHall exterior threshold apron stone connecting street to East doorway.
-    drawBox({-7.4f, y0 - 0.01f, 95.8f}, {-3.8f, y0 + 0.045f, 100.2f}, flagstone);
+    // ProofHall exterior wet stone apron connecting street to East doorway.
+    drawBox({-7.4f, y0 - 0.01f, 95.8f}, {-3.8f, y0 + 0.045f, 100.2f}, cobbleTint, 1.0f,
+            WitnessMaterialKind::WetCobblestone, 0.48f);
 
-    // ProofHall physical interior plank floor (never cuttable).
-    drawBox({-18.6f, y0 - 0.01f, 91.4f}, {-7.4f, y0 + 0.05f, 104.6f}, darkWoodFloor);
+    // ProofHall physical interior weathered timber plank floor (never cuttable).
+    drawBox({-18.6f, y0 - 0.01f, 91.4f}, {-7.4f, y0 + 0.05f, 104.6f}, timberFloorTint, 1.0f,
+            WitnessMaterialKind::WeatheredTimber, 0.46f);
 
     // Merged North / West / East compound perimeter walls (distance-culled > 130 m).
     if (!indoorCull) {
@@ -510,21 +852,19 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
             const float dx = std::max({0.0f, bmin.x - tgt.x, tgt.x - bmax.x});
             const float dz = std::max({0.0f, bmin.z - tgt.z, tgt.z - bmax.z});
             if (dx * dx + dz * dz > 130.0f * 130.0f) return;
-            drawBox(bmin, bmax, wallStone);
+            drawBox(bmin, bmax, stoneTint, 1.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
             drawBox({bmin.x - 0.1f, bmin.y, bmin.z - 0.1f},
-                    {bmax.x + 0.1f, bmin.y + plinthH, bmax.z + 0.1f}, wallPlinth);
+                    {bmax.x + 0.1f, bmin.y + plinthH, bmax.z + 0.1f}, plinthTint, 1.0f,
+                    WitnessMaterialKind::MossyStoneWall, 0.34f);
         };
         const float hx = VILLAGE_HALF_X;
         const float hz = VILLAGE_HALF_Z;
-        // North wall (Upper terrace y = +8.0), split around North Gate.
         drawWallSpan({-hx, 8.0f, -hz - 0.4f}, {-4.2f, 12.2f, -hz + 0.4f}, 0.9f);
         drawWallSpan({4.2f, 8.0f, -hz - 0.4f}, {hx, 12.2f, -hz + 0.4f}, 0.9f);
-        // West wall (Upper / Mid split for West Gate / Lower).
         drawWallSpan({-hx - 0.4f, 8.0f, -hz}, {-hx + 0.4f, 12.2f, -37.5f}, 0.9f);
         drawWallSpan({-hx - 0.4f, 0.0f, -37.5f}, {-hx + 0.4f, 4.2f, -4.2f}, 0.9f);
         drawWallSpan({-hx - 0.4f, 0.0f, 4.2f}, {-hx + 0.4f, 4.2f, 37.5f}, 0.9f);
         drawWallSpan({-hx - 0.4f, -8.0f, 37.5f}, {-hx + 0.4f, -3.8f, hz}, 0.9f);
-        // East wall (Upper / Mid split for East Gate / Lower).
         drawWallSpan({hx - 0.4f, 8.0f, -hz}, {hx + 0.4f, 12.2f, -37.5f}, 0.9f);
         drawWallSpan({hx - 0.4f, 0.0f, -37.5f}, {hx + 0.4f, 4.2f, -4.2f}, 0.9f);
         drawWallSpan({hx - 0.4f, 0.0f, 4.2f}, {hx + 0.4f, 4.2f, 37.5f}, 0.9f);
@@ -555,46 +895,33 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
                           mulShade(ridgeDark, m.shade));
         }
 
-        // Colossal North world-spine monolith rising beyond the North wall (VISION.md §3).
+        // Colossal North world-spine fortress-pagoda beyond the North wall (VISION.md §3).
         if (tgt.z < 55.0f) drawNorthLandmark();
     }
 
-    // Small weathered roadside lanterns along the grand avenue (environmental warmth).
+    // Small weathered roadside lantern posts with lathe hanging lanterns along the grand avenue.
     const float lampPos[][2] = {{-4.6f, 104.0f}, {4.6f, 104.0f}, {-4.6f, 92.0f}, {4.6f, 92.0f}};
     for (const auto& lp : lampPos) {
-        drawBoxCenter({lp[0], y0 + 1.3f, lp[1]}, {0.14f, 2.6f, 0.14f}, {56, 44, 34, 255});
-        drawBoxCenter({lp[0], y0 + 2.55f, lp[1]}, {0.34f, 0.36f, 0.34f}, {198, 134, 62, 255});
+        const float dirX = (lp[0] < 0.0f) ? 1.0f : -1.0f;
+        drawBoxCenter({lp[0], y0 + 1.4f, lp[1]}, {0.14f, 2.8f, 0.14f}, {222, 214, 204, 255},
+                      1.0f, 0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.8f);
+        drawBoxCenter({lp[0] + dirX * 0.25f, y0 + 2.75f, lp[1]}, {0.62f, 0.10f, 0.12f},
+                      {222, 214, 204, 255}, 1.0f, 0.0f, 0.0f, 0.0f,
+                      WitnessMaterialKind::WeatheredTimber, 0.8f);
+        drawLantern({lp[0] + dirX * 0.45f, y0 + 2.72f, lp[1]}, 0.72f);
     }
 }
 
 void WitnessScene::drawNorthLandmark() {
-    // Colossal dark charcoal-stone root-fused fortress-pagoda at (0, -138), rising y = +8 -> +108.
-    const float baseY = 8.0f;
-    const float cx = 0.0f;
-    const float cz = -138.0f;
-    const Color plinth{36, 40, 42, 255};
-    const Color shaft{30, 35, 38, 255};
-    const Color rootStone{26, 31, 33, 255};
-    const Color eave{24, 32, 36, 255};
-    const Color sanctuaryGlow{168, 114, 58, 255};
-
-    // Massive base plinth + tapering dark tower shaft.
-    drawBoxCenter({cx, baseY + 12.0f, cz}, {44.0f, 24.0f, 32.0f}, plinth);
-    drawBoxCenter({cx, baseY + 38.0f, cz}, {30.0f, 34.0f, 22.0f}, shaft);
-    drawBoxCenter({cx, baseY + 66.0f, cz}, {21.0f, 26.0f, 16.0f}, mulShade(shaft, 0.92f));
-    drawBoxCenter({cx, baseY + 89.0f, cz}, {13.0f, 22.0f, 11.0f}, mulShade(shaft, 0.85f));
-    // Three overhanging ancient slate eave tiers.
-    drawBoxCenter({cx, baseY + 25.0f, cz}, {52.0f, 3.0f, 38.0f}, eave);
-    drawBoxCenter({cx, baseY + 55.0f, cz}, {38.0f, 2.8f, 28.0f}, eave);
-    drawBoxCenter({cx, baseY + 79.0f, cz}, {27.0f, 2.4f, 21.0f}, eave);
-    drawBoxCenter({cx, baseY + 100.5f, cz}, {18.0f, 2.2f, 15.0f}, eave);
-    // Flanking cliff-root buttresses anchoring monolith into the mountain ridge.
-    drawBoxCenter({cx - 23.0f, baseY + 18.0f, cz + 4.0f}, {14.0f, 36.0f, 18.0f}, rootStone, 1.0f,
-                  0.0f, 0.0f, 12.0f);
-    drawBoxCenter({cx + 23.0f, baseY + 18.0f, cz + 4.0f}, {14.0f, 36.0f, 18.0f}, rootStone, 1.0f,
-                  0.0f, 0.0f, -12.0f);
+    drawParametricModel(northPagodaStone_, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, 0.0f, WHITE,
+                        WitnessMaterialKind::MossyStoneWall, 1.0f, 0.0f, 0.0f);
+    drawParametricModel(northPagodaTimber_, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, 0.0f, WHITE,
+                        WitnessMaterialKind::WeatheredTimber, 1.0f, 0.0f, 0.0f);
+    drawParametricModel(northPagodaRoof_, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, 0.0f, WHITE,
+                        WitnessMaterialKind::SlateRoofTile, 1.0f, 0.0f, 0.0f);
     // Single dim warm sanctuary window — tiny human anchor inside massive indifference.
-    drawBoxCenter({cx, baseY + 64.0f, cz + 8.3f}, {2.2f, 4.6f, 0.5f}, sanctuaryGlow);
+    drawBoxCenter({0.0f, 72.0f, -124.2f}, {2.4f, 5.2f, 0.6f}, {214, 152, 76, 255},
+                  1.0f, 0.0f, 0.0f, 0.0f, WitnessMaterialKind::Plain, 0.0f, 0.90f);
 }
 
 void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) {
@@ -619,16 +946,15 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
         return dot >= -backPad;
     };
 
-    const Color stonePlinth{60, 62, 60, 255};
-    const Color plaster{112, 108, 98, 255};
-    const Color timber{64, 46, 36, 255};
-    const Color roofSlate{46, 58, 62, 255};
+    const Color stoneTint{226, 230, 228, 255};
+    const Color plinthTint{188, 192, 190, 255};
+    const Color plasterTint{224, 218, 206, 255};
+    const Color timberTint{232, 224, 214, 255};
+    const Color roofTint{232, 238, 240, 255};
     const Color stallCloth{94, 78, 62, 255};
-    const Color lanternGlow{224, 156, 76, 255};
     const Color pineLeaf{40, 56, 46, 255};
     const Color bambooLeaf{54, 74, 54, 255};
     const Color broadLeaf{48, 64, 46, 255};
-    const Color rockCol{68, 70, 68, 255};
     const Color altarJade{142, 186, 178, 255};
 
     for (const CachedProp& cp : compoundProps_) {
@@ -671,75 +997,99 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
             case PropKind::House: {
                 const float wh = p.wallH;
                 const float rh = p.roofH;
+                const bool timberWall = (p.style == 3);
+                const WitnessMaterialKind wallMat =
+                    timberWall ? WitnessMaterialKind::WeatheredTimber
+                               : WitnessMaterialKind::WeatheredPlaster;
                 const Color wallCol =
-                    (p.style == 1) ? mulShade(plaster, 1.06f)
-                                   : ((p.style == 3) ? mulShade(timber, 1.18f) : plaster);
+                    timberWall ? timberTint
+                               : ((p.style == 1) ? mulShade(plasterTint, 1.05f) : plasterTint);
                 if (alpha >= 0.99f) {
-                    drawBoxCenter({px, y + 0.3f, pz}, {p.w + 0.35f, 0.6f, p.d + 0.35f}, stonePlinth,
-                                  1.0f, 0.0f, yawDeg);
+                    drawBoxCenter({px, y + 0.3f, pz}, {p.w + 0.35f, 0.6f, p.d + 0.35f},
+                                  plinthTint, 1.0f, 0.0f, yawDeg, 0.0f,
+                                  WitnessMaterialKind::MossyStoneWall, 0.34f);
                 }
-                drawBoxCenter({px, y + 0.6f + wh * 0.5f, pz}, {p.w, wh, p.d}, wallCol, alpha, 0.0f,
-                              yawDeg);
-                drawBoxCenter({px, y + 0.6f + wh + rh * 0.32f, pz},
-                              {p.w + 1.1f, rh * 0.65f, p.d + 1.1f}, roofSlate, alpha, 0.0f, yawDeg);
+                drawBoxCenter({px, y + 0.6f + wh * 0.5f, pz}, {p.w, wh, p.d}, wallCol, alpha,
+                              0.0f, yawDeg, 0.0f, wallMat, timberWall ? 0.44f : 0.34f);
+                drawParametricModel(compoundGableRoof_, {px, y + 0.55f + wh, pz},
+                                    {p.w + 1.45f, rh, p.d + 1.45f}, yawDeg, roofTint,
+                                    WitnessMaterialKind::SlateRoofTile, alpha, 0.0f, 0.0f);
                 break;
             }
             case PropKind::Tower: {
-                drawBoxCenter({px, y + 0.8f, pz}, {p.w + 0.45f, 1.6f, p.d + 0.45f}, stonePlinth,
-                              alpha, 0.0f, yawDeg);
-                drawBoxCenter({px, y + 1.6f + p.wallH * 0.5f, pz}, {p.w, p.wallH, p.d}, timber,
-                              alpha, 0.0f, yawDeg);
-                drawBoxCenter({px, y + 1.6f + p.wallH + p.roofH * 0.35f, pz},
-                              {p.w + 1.5f, p.roofH * 0.7f, p.d + 1.5f}, roofSlate, alpha, 0.0f,
-                              yawDeg);
+                drawBoxCenter({px, y + 0.8f, pz}, {p.w + 0.45f, 1.6f, p.d + 0.45f}, plinthTint,
+                              alpha, 0.0f, yawDeg, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+                drawBoxCenter({px, y + 1.6f + p.wallH * 0.5f, pz}, {p.w, p.wallH, p.d}, timberTint,
+                              alpha, 0.0f, yawDeg, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.46f);
+                drawParametricModel(compoundGableRoof_, {px, y + 1.55f + p.wallH, pz},
+                                    {p.w + 1.8f, p.roofH, p.d + 1.8f}, yawDeg, roofTint,
+                                    WitnessMaterialKind::SlateRoofTile, alpha, 0.0f, 0.0f);
                 break;
             }
             case PropKind::Altar: {
-                drawBoxCenter({px, y + 0.25f, pz}, {4.4f, 0.5f, 4.4f}, stonePlinth);
-                drawBoxCenter({px, y + 0.65f, pz}, {2.8f, 0.35f, 2.8f}, mulShade(stonePlinth, 1.25f));
+                drawBoxCenter({px, y + 0.25f, pz}, {4.4f, 0.5f, 4.4f}, plinthTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.36f);
+                drawBoxCenter({px, y + 0.65f, pz}, {2.8f, 0.35f, 2.8f}, stoneTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.36f);
                 const float off = 1.65f;
-                drawBoxCenter({px - off, y + 1.4f, pz - off}, {0.32f, 2.2f, 0.32f}, stonePlinth);
-                drawBoxCenter({px + off, y + 1.4f, pz - off}, {0.32f, 2.2f, 0.32f}, stonePlinth);
-                drawBoxCenter({px - off, y + 1.4f, pz + off}, {0.32f, 2.2f, 0.32f}, stonePlinth);
-                drawBoxCenter({px + off, y + 1.4f, pz + off}, {0.32f, 2.2f, 0.32f}, stonePlinth);
-                drawBoxCenter({px, y + 1.85f, pz}, {0.55f, 0.90f, 0.55f}, altarJade, 1.0f, 0.0f,
-                              45.0f);
+                drawBoxCenter({px - off, y + 1.4f, pz - off}, {0.32f, 2.2f, 0.32f}, stoneTint,
+                              1.0f, 0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.45f);
+                drawBoxCenter({px + off, y + 1.4f, pz - off}, {0.32f, 2.2f, 0.32f}, stoneTint,
+                              1.0f, 0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.45f);
+                drawBoxCenter({px - off, y + 1.4f, pz + off}, {0.32f, 2.2f, 0.32f}, stoneTint,
+                              1.0f, 0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.45f);
+                drawBoxCenter({px + off, y + 1.4f, pz + off}, {0.32f, 2.2f, 0.32f}, stoneTint,
+                              1.0f, 0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.45f);
+                drawBoxCenter({px, y + 1.85f, pz}, {0.55f, 0.90f, 0.55f}, altarJade, 1.0f,
+                              0.0f, 45.0f, 0.0f, WitnessMaterialKind::Plain, 0.0f, 0.65f);
                 break;
             }
             case PropKind::Stall: {
-                drawBoxCenter({px, y + 0.45f, pz}, {2.0f, 0.9f, 1.1f}, timber, alpha, 0.0f, yawDeg);
-                drawBoxCenter({px - 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timber, alpha);
-                drawBoxCenter({px + 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timber, alpha);
+                drawBoxCenter({px, y + 0.45f, pz}, {2.0f, 0.9f, 1.1f}, timberTint, alpha, 0.0f,
+                              yawDeg, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.55f);
+                drawBoxCenter({px - 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timberTint, alpha,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.7f);
+                drawBoxCenter({px + 0.85f, y + 1.1f, pz}, {0.14f, 2.2f, 0.14f}, timberTint, alpha,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.7f);
                 drawBoxCenter({px, y + 2.25f, pz}, {2.35f, 0.18f, 1.65f}, stallCloth, alpha, 0.0f,
                               yawDeg);
                 break;
             }
             case PropKind::Well: {
-                drawCyl(px, pz, y, y + 0.85f, 0.95f, stonePlinth);
-                drawBoxCenter({px, y + 1.5f, pz}, {2.0f, 0.14f, 0.18f}, timber);
-                drawBoxCenter({px, y + 2.15f, pz}, {2.2f, 0.25f, 1.5f}, roofSlate);
+                drawCyl(px, pz, y, y + 0.85f, 0.95f, stoneTint, 1.0f,
+                        WitnessMaterialKind::MossyStoneWall, 0.45f);
+                drawBoxCenter({px, y + 1.5f, pz}, {2.0f, 0.14f, 0.18f}, timberTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.65f);
+                drawParametricModel(compoundGableRoof_, {px, y + 2.0f, pz}, {2.4f, 0.75f, 1.8f},
+                                    0.0f, roofTint, WitnessMaterialKind::SlateRoofTile, 1.0f,
+                                    0.0f, 0.0f);
                 break;
             }
             case PropKind::Lantern: {
-                drawBoxCenter({px, y + 1.3f, pz}, {0.14f, 2.6f, 0.14f}, timber);
-                drawBoxCenter({px, y + 2.55f, pz}, {0.34f, 0.36f, 0.34f}, lanternGlow);
+                drawBoxCenter({px, y + 1.4f, pz}, {0.14f, 2.8f, 0.14f}, timberTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.8f);
+                drawBoxCenter({px + 0.22f, y + 2.74f, pz}, {0.56f, 0.10f, 0.12f}, timberTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.8f);
+                drawLantern({px + 0.42f, y + 2.72f, pz}, 0.72f);
                 break;
             }
             case PropKind::TrainingPost: {
-                drawBoxCenter({px, y + 0.85f, pz}, {0.22f, 1.7f, 0.22f}, timber);
-                drawBoxCenter({px, y + 1.28f, pz}, {0.95f, 0.14f, 0.14f}, mulShade(timber, 1.15f));
+                drawBoxCenter({px, y + 0.85f, pz}, {0.22f, 1.7f, 0.22f}, timberTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.65f);
+                drawBoxCenter({px, y + 1.28f, pz}, {0.95f, 0.14f, 0.14f}, timberTint, 1.0f,
+                              0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.65f);
                 break;
             }
             case PropKind::Broadleaf: {
                 const float h = 3.2f * p.size;
-                drawCyl(px, pz, y, y + h * 0.55f, 0.22f * p.size, timber, alpha);
+                drawCyl(px, pz, y, y + h * 0.55f, 0.22f * p.size, {68, 52, 40, 255}, alpha);
                 drawBoxCenter({px, y + h * 0.72f, pz}, {2.4f * p.size, 1.8f * p.size, 2.4f * p.size},
                               broadLeaf, alpha, 0.0f, static_cast<float>(p.seed % 90u));
                 break;
             }
             case PropKind::Conifer: {
                 const float h = 4.6f * p.size;
-                drawCyl(px, pz, y, y + h * 0.4f, 0.20f * p.size, timber, alpha);
+                drawCyl(px, pz, y, y + h * 0.4f, 0.20f * p.size, {62, 46, 36, 255}, alpha);
                 drawBoxCenter({px, y + h * 0.55f, pz}, {2.2f * p.size, 1.6f * p.size, 2.2f * p.size},
                               pineLeaf, alpha, 0.0f, static_cast<float>(p.seed % 90u));
                 drawBoxCenter({px, y + h * 0.86f, pz}, {1.35f * p.size, 1.8f * p.size, 1.35f * p.size},
@@ -755,27 +1105,40 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
             }
             case PropKind::Rock: {
                 const float s = p.size;
-                drawBoxCenter({px, y + 0.35f * s, pz}, {1.25f * s, 0.75f * s, 1.05f * s}, rockCol,
-                              1.0f, 0.0f, static_cast<float>(p.seed % 180u));
+                drawBoxCenter({px, y + 0.35f * s, pz}, {1.25f * s, 0.75f * s, 1.05f * s},
+                              plinthTint, 1.0f, 0.0f, static_cast<float>(p.seed % 180u), 0.0f,
+                              WitnessMaterialKind::MossyStoneWall, 0.50f);
                 break;
             }
             case PropKind::Gate: {
                 const bool alongZ = std::fabs(std::sin(p.yaw)) > 0.7f;
                 if (alongZ) {
-                    drawBoxCenter({px, y + 3.6f, pz - 4.6f}, {2.0f, 7.2f, 1.6f}, stonePlinth, alpha);
-                    drawBoxCenter({px, y + 3.6f, pz + 4.6f}, {2.0f, 7.2f, 1.6f}, stonePlinth, alpha);
-                    drawBoxCenter({px, y + 5.5f, pz}, {2.4f, 2.0f, 11.4f}, timber, alpha);
-                    drawBoxCenter({px, y + 6.9f, pz}, {4.0f, 0.5f, 12.8f}, roofSlate, alpha);
+                    drawBoxCenter({px, y + 3.6f, pz - 4.6f}, {2.0f, 7.2f, 1.6f}, stoneTint, alpha,
+                                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+                    drawBoxCenter({px, y + 3.6f, pz + 4.6f}, {2.0f, 7.2f, 1.6f}, stoneTint, alpha,
+                                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+                    drawBoxCenter({px, y + 5.5f, pz}, {2.4f, 2.0f, 11.4f}, timberTint, alpha,
+                                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.44f);
+                    drawParametricModel(compoundGableRoof_, {px, y + 6.4f, pz},
+                                        {4.4f, 1.65f, 13.0f}, 0.0f, roofTint,
+                                        WitnessMaterialKind::SlateRoofTile, alpha, 0.0f, 0.0f);
                     if (cam.gatesClosed()) {
-                        drawBoxCenter({px, y + 2.1f, pz}, {0.6f, 4.2f, 7.6f}, timber, alpha);
+                        drawBoxCenter({px, y + 2.1f, pz}, {0.6f, 4.2f, 7.6f}, timberTint, alpha,
+                                      0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.48f);
                     }
                 } else {
-                    drawBoxCenter({px - 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stonePlinth, alpha);
-                    drawBoxCenter({px + 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stonePlinth, alpha);
-                    drawBoxCenter({px, y + 5.5f, pz}, {11.4f, 2.0f, 2.4f}, timber, alpha);
-                    drawBoxCenter({px, y + 6.9f, pz}, {12.8f, 0.5f, 4.0f}, roofSlate, alpha);
+                    drawBoxCenter({px - 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stoneTint, alpha,
+                                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+                    drawBoxCenter({px + 4.6f, y + 3.6f, pz}, {1.6f, 7.2f, 2.0f}, stoneTint, alpha,
+                                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
+                    drawBoxCenter({px, y + 5.5f, pz}, {11.4f, 2.0f, 2.4f}, timberTint, alpha,
+                                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.44f);
+                    drawParametricModel(compoundGableRoof_, {px, y + 6.4f, pz},
+                                        {4.4f, 1.65f, 13.0f}, 90.0f, roofTint,
+                                        WitnessMaterialKind::SlateRoofTile, alpha, 0.0f, 0.0f);
                     if (cam.gatesClosed()) {
-                        drawBoxCenter({px, y + 2.1f, pz}, {7.6f, 4.2f, 0.6f}, timber, alpha);
+                        drawBoxCenter({px, y + 2.1f, pz}, {7.6f, 4.2f, 0.6f}, timberTint, alpha,
+                                      0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.48f);
                     }
                 }
                 break;
@@ -788,11 +1151,9 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
 
 void WitnessScene::drawSouthGateAndWalls(const WitnessCamera& cam) {
     const float y0 = kTerraceY;
-    const Color stone{78, 82, 80, 255};
-    const Color stonePlinth{56, 58, 56, 255};
-    const Color timber{62, 46, 36, 255};
-    const Color eaveSlate{44, 58, 60, 255};
-    const Color lanternGlow{235, 168, 86, 255};
+    const Color stoneTint{228, 232, 230, 255};
+    const Color plinthTint{184, 188, 186, 255};
+    const Color timberTint{228, 218, 206, 255};
 
     auto boxAlpha = [&](const char* name) -> float {
         for (const SliceBox3D& b : cam.boxes()) {
@@ -808,104 +1169,116 @@ void WitnessScene::drawSouthGateAndWalls(const WitnessCamera& cam) {
     const float aWallE = boxAlpha("village_wall_se");
     const float aDoor = boxAlpha("south_gate_door");
 
-    // Flanking village compound walls (4.2 m tall with dark stone cap).
-    drawBox({-90.0f, y0, 112.1f}, {-5.4f, y0 + 4.2f, 112.9f}, stone, aWallW);
-    drawBox({-90.0f, y0, 111.95f}, {-5.4f, y0 + 0.9f, 113.05f}, stonePlinth, aWallW);
-    drawBox({5.4f, y0, 112.1f}, {90.0f, y0 + 4.2f, 112.9f}, stone, aWallE);
-    drawBox({5.4f, y0, 111.95f}, {90.0f, y0 + 0.9f, 113.05f}, stonePlinth, aWallE);
+    // Flanking village compound walls (4.2 m tall with dark stone plinth).
+    drawBox({-90.0f, y0, 112.1f}, {-5.4f, y0 + 4.2f, 112.9f}, stoneTint, aWallW,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
+    drawBox({-90.0f, y0, 111.95f}, {-5.4f, y0 + 0.9f, 113.05f}, plinthTint, aWallW,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
+    drawBox({5.4f, y0, 112.1f}, {90.0f, y0 + 4.2f, 112.9f}, stoneTint, aWallE,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
+    drawBox({5.4f, y0, 111.95f}, {90.0f, y0 + 0.9f, 113.05f}, plinthTint, aWallE,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
 
     // Towering gate piers (7.5 m) with heavy stone bases.
-    drawBox({-5.4f, y0, 111.4f}, {-3.8f, y0 + 7.5f, 113.6f}, stone, aPierW);
-    drawBox({-5.6f, y0, 111.2f}, {-3.6f, y0 + 1.2f, 113.8f}, stonePlinth, aPierW);
-    drawBox({3.8f, y0, 111.4f}, {5.4f, y0 + 7.5f, 113.6f}, stone, aPierE);
-    drawBox({3.6f, y0, 111.2f}, {5.6f, y0 + 1.2f, 113.8f}, stonePlinth, aPierE);
+    drawBox({-5.4f, y0, 111.4f}, {-3.8f, y0 + 7.5f, 113.6f}, stoneTint, aPierW,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
+    drawBox({-5.6f, y0, 111.2f}, {-3.6f, y0 + 1.2f, 113.8f}, plinthTint, aPierW,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
+    drawBox({3.8f, y0, 111.4f}, {5.4f, y0 + 7.5f, 113.6f}, stoneTint, aPierE,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
+    drawBox({3.6f, y0, 111.2f}, {5.6f, y0 + 1.2f, 113.8f}, plinthTint, aPierE,
+            WitnessMaterialKind::MossyStoneWall, 0.34f);
 
-    // Heavy overhead lintel & gatehouse watch chamber.
-    drawBox({-6.0f, y0 + 4.4f, 111.2f}, {6.0f, y0 + 6.6f, 113.8f}, timber, aLintel);
-    // Double-tiered overhanging slate eaves (reaching y0 + 9.2 m).
-    drawBoxCenter({0.0f, y0 + 6.9f, 112.5f}, {13.6f, 0.45f, 4.4f}, eaveSlate, aLintel);
-    drawBoxCenter({0.0f, y0 + 7.95f, 112.5f}, {9.4f, 1.45f, 2.8f}, timber, aLintel);
-    drawBoxCenter({0.0f, y0 + 8.95f, 112.5f}, {11.6f, 0.50f, 3.8f}, eaveSlate, aLintel);
+    // Heavy overhead lintel, gatehouse watch chamber, and double-tiered curved Chinese roofs.
+    drawBox({-6.0f, y0 + 4.4f, 111.2f}, {6.0f, y0 + 6.6f, 113.8f}, timberTint, aLintel,
+            WitnessMaterialKind::WeatheredTimber, 0.44f);
+    drawBoxCenter({0.0f, y0 + 7.85f, 112.5f}, {9.4f, 1.55f, 2.8f}, timberTint, aLintel,
+                  0.0f, 0.0f, 0.0f, WitnessMaterialKind::WeatheredTimber, 0.44f);
+    drawParametricModel(southGateRoof_, {0.0f, y0, 112.5f}, {1.0f, 1.0f, 1.0f}, 90.0f, WHITE,
+                        WitnessMaterialKind::SlateRoofTile, aLintel, 0.0f, 0.0f);
 
-    // Two warm hanging lanterns framing the gate threshold.
-    drawBoxCenter({-4.2f, y0 + 4.5f, 110.9f}, {0.36f, 0.44f, 0.36f}, lanternGlow, aPierW);
-    drawBoxCenter({ 4.2f, y0 + 4.5f, 110.9f}, {0.36f, 0.44f, 0.36f}, lanternGlow, aPierE);
+    // Two warm lathe-turned hanging lanterns framing the gate threshold.
+    drawLantern({-4.2f, y0 + 4.95f, 110.9f}, 0.85f, aPierW);
+    drawLantern({ 4.2f, y0 + 4.95f, 110.9f}, 0.85f, aPierE);
 
     // Gate doors: barred when closed, swung open inside piers when open.
     if (cam.gatesClosed()) {
-        drawBox({-3.8f, y0, 112.2f}, {3.8f, y0 + 4.2f, 112.8f}, timber, aDoor);
+        drawBox({-3.8f, y0, 112.2f}, {3.8f, y0 + 4.2f, 112.8f}, timberTint, aDoor,
+                WitnessMaterialKind::WeatheredTimber, 0.46f);
     } else {
-        drawBox({-3.8f, y0, 109.4f}, {-3.5f, y0 + 4.2f, 111.4f}, timber, aPierW);
-        drawBox({ 3.5f, y0, 109.4f}, { 3.8f, y0 + 4.2f, 111.4f}, timber, aPierE);
+        drawBox({-3.8f, y0, 109.4f}, {-3.5f, y0 + 4.2f, 111.4f}, timberTint, aPierW,
+                WitnessMaterialKind::WeatheredTimber, 0.46f);
+        drawBox({ 3.5f, y0, 109.4f}, { 3.8f, y0 + 4.2f, 111.4f}, timberTint, aPierE,
+                WitnessMaterialKind::WeatheredTimber, 0.46f);
     }
 }
 
 void WitnessScene::drawProofHall(const WitnessCamera& cam) {
     const float y0 = kTerraceY;
     const float ceilY = y0 + kProofHall.ceilingH;
-    const Color plaster{116, 112, 102, 255};
-    const Color plinth{74, 72, 68, 255};
-    const Color timber{64, 46, 36, 255};
-    const Color counterWood{92, 66, 46, 255};
-    const Color roofSlate{48, 62, 66, 255};
-    const Color lanternGlow{235, 168, 86, 255};
+    const Color plasterTint{218, 212, 200, 255};
+    const Color plinthTint{188, 192, 190, 255};
+    const Color timberTint{232, 224, 214, 255};
+    const Color counterTint{244, 232, 216, 255};
 
     // Draw all boxes registered on WitnessCamera using each box's live cutout alpha.
     for (const SliceBox3D& b : cam.boxes()) {
         if (!b.name) continue;
         if (std::strncmp(b.name, "hall_wall_", 10) == 0 ||
             std::strcmp(b.name, "hall_door_lintel") == 0) {
-            drawBox(b.min, b.max, plaster, b.alpha);
+            drawBox(b.min, b.max, plasterTint, b.alpha, WitnessMaterialKind::WeatheredPlaster,
+                    0.34f);
             if (b.alpha >= 0.99f) {
-                // Low stone foundation plinth along wall base.
                 if (b.min.y <= y0 + 0.05f) {
                     drawBox({b.min.x - 0.03f, y0, b.min.z - 0.03f},
-                            {b.max.x + 0.03f, y0 + 0.85f, b.max.z + 0.03f}, plinth, 1.0f);
+                            {b.max.x + 0.03f, y0 + 0.85f, b.max.z + 0.03f}, plinthTint, 1.0f,
+                            WitnessMaterialKind::MossyStoneWall, 0.36f);
                 }
-                // Dark timber top plate.
                 drawBox({b.min.x - 0.04f, ceilY - 0.35f, b.min.z - 0.04f},
-                        {b.max.x + 0.04f, ceilY, b.max.z + 0.04f}, timber, 1.0f);
+                        {b.max.x + 0.04f, ceilY, b.max.z + 0.04f}, timberTint, 1.0f,
+                        WitnessMaterialKind::WeatheredTimber, 0.50f);
             }
         } else if (std::strcmp(b.name, "hall_counter") == 0) {
-            drawBox(b.min, b.max, counterWood, 1.0f);
+            drawBox(b.min, b.max, counterTint, 1.0f, WitnessMaterialKind::WeatheredTimber, 0.55f);
         }
     }
 
     // Doorframe timber posts flanking the East doorway (1.8 x 2.8 m).
-    drawBox({-7.46f, y0, 96.95f}, {-6.94f, y0 + kProofHall.doorHeight + 0.14f, 97.12f}, timber);
-    drawBox({-7.46f, y0, 98.88f}, {-6.94f, y0 + kProofHall.doorHeight + 0.14f, 99.05f}, timber);
+    drawBox({-7.46f, y0, 96.95f}, {-6.94f, y0 + kProofHall.doorHeight + 0.14f, 97.12f},
+            timberTint, 1.0f, WitnessMaterialKind::WeatheredTimber, 0.6f);
+    drawBox({-7.46f, y0, 98.88f}, {-6.94f, y0 + kProofHall.doorHeight + 0.14f, 99.05f},
+            timberTint, 1.0f, WitnessMaterialKind::WeatheredTimber, 0.6f);
     drawBox({-7.48f, y0 + kProofHall.doorHeight, 96.92f},
-            {-6.92f, y0 + kProofHall.doorHeight + 0.22f, 99.08f}, timber);
+            {-6.92f, y0 + kProofHall.doorHeight + 0.22f, 99.08f}, timberTint, 1.0f,
+            WitnessMaterialKind::WeatheredTimber, 0.6f);
 
-    // Four interior columns (using live cutout alpha when in sight corridor).
+    // Four interior dark timber columns (Plain avoids horizontal plank rings on vertical cylinders).
     for (const SliceCyl3D& c : cam.cylinders()) {
-        drawCyl(c.x, c.z, c.yMin, c.yMax, c.radius, timber, c.alpha);
+        drawCyl(c.x, c.z, c.yMin, c.yMax, c.radius, {64, 46, 36, 255}, c.alpha);
     }
 
     // Structural ceiling beams at y0 + 5.0 m (NEVER cuttable — preserves spatial framing).
     for (float bz = 92.2f; bz <= 104.2f; bz += 3.0f) {
-        drawBox({-18.8f, ceilY - 0.22f, bz - 0.14f}, {-7.2f, ceilY + 0.12f, bz + 0.14f}, timber);
+        drawBox({-18.8f, ceilY - 0.22f, bz - 0.14f}, {-7.2f, ceilY + 0.12f, bz + 0.14f},
+                timberTint, 1.0f, WitnessMaterialKind::WeatheredTimber, 0.50f);
     }
-    // Ridge beam.
-    drawBox({-13.2f, y0 + kProofHall.ridgeH - 0.25f, 90.4f},
-            {-12.8f, y0 + kProofHall.ridgeH + 0.15f, 105.6f}, timber);
 
-    // Pitched slate roof slopes (fade out cleanly if intersecting sight corridor).
+    // Parametric curved Chinese slate roof halves (each cuts out independently when occluded).
     float aRoofW = 1.0f;
     float aRoofE = 1.0f;
     for (const SliceBox3D& b : cam.boxes()) {
         if (b.name && std::strcmp(b.name, "hall_roof_west") == 0) aRoofW = b.alpha;
         if (b.name && std::strcmp(b.name, "hall_roof_east") == 0) aRoofE = b.alpha;
     }
-    drawBoxCenter({-16.3f, y0 + 6.45f, 98.0f}, {7.6f, 0.28f, 15.6f}, roofSlate, aRoofW, 0.0f, 0.0f,
-                  26.57f);
-    drawBoxCenter({ -9.7f, y0 + 6.45f, 98.0f}, {7.6f, 0.28f, 15.6f}, roofSlate, aRoofE, 0.0f, 0.0f,
-                  -26.57f);
+    drawParametricModel(proofHallRoofWest_, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, 0.0f, WHITE,
+                        WitnessMaterialKind::SlateRoofTile, aRoofW, 0.0f, 0.0f);
+    drawParametricModel(proofHallRoofEast_, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f}, 0.0f, WHITE,
+                        WitnessMaterialKind::SlateRoofTile, aRoofE, 0.0f, 0.0f);
 
-    // Warm rationed lanterns: 1 outside doorway, 2 hanging inside hall.
-    drawBoxCenter({-6.4f, y0 + 3.0f, 98.0f}, {0.34f, 0.42f, 0.34f}, lanternGlow);
-    drawBoxCenter({-14.6f, y0 + 2.6f, 95.3f}, {0.32f, 0.40f, 0.32f}, lanternGlow);
-    drawBoxCenter({-14.6f, y0 + 2.6f, 100.7f}, {0.32f, 0.40f, 0.32f}, lanternGlow);
+    // Warm rationed lathe hanging lanterns: 1 outside doorway, 2 hanging inside hall.
+    drawLantern({-6.4f, y0 + 3.45f, 98.0f}, 0.80f);
+    drawLantern({-14.6f, y0 + 3.10f, 95.3f}, 0.80f);
+    drawLantern({-14.6f, y0 + 3.10f, 100.7f}, 0.80f);
 }
 
 void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime,
@@ -921,13 +1294,11 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
 
     const Vector3 tgt = cam.raylibCamera().target;
 
-    // Articulated player rig (exponential pose damping, zero pop transitions).
     const Player& pl = sim.debugPlayer();
     const float playerGroundY = sim.debugGroundHeight(pl.pos.x, pl.pos.z);
     playerRig_.update(pl, dt, worldTime);
     playerRig_.draw(rigDraw, pl, playerGroundY, 1.0f);
 
-    // Precompute camera -> player ray for foreground NPC sight-corridor fading.
     const Vector3 cp = cam.raylibCamera().position;
     const Vector3 pp{static_cast<float>(pl.pos.x), playerGroundY + 1.0f,
                      static_cast<float>(pl.pos.z)};
@@ -949,7 +1320,6 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         return ((x - cp.x) * fwdX + (z - cp.z) * fwdZ) >= -6.0f;
     };
 
-    // Articulated visible villagers within draw radius (only alive && !inside).
     for (const Villager& v : sim.debugVillagers()) {
         if (!v.alive || v.inside) continue;
         const float vx = static_cast<float>(v.pos.x);
@@ -971,7 +1341,6 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         drawVillagerRig(rigDraw, v, vy, npcAlpha);
     }
 
-    // Articulated enemies (Bloodfang Hound with windup crouch / lunge / stride).
     for (const Enemy& e : sim.debugEnemies()) {
         if (!e.alive && e.deathT > 1.8f) continue;
         const float ex = static_cast<float>(e.pos.x);
@@ -988,7 +1357,6 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         drawHoundRig(rigDraw, e, ey, worldTime);
     }
 
-    // Primeval Stone pickups (restrained mineral-jade crystal, zero neon).
     for (const Pickup& pk : sim.debugPickups()) {
         if (pk.collected) continue;
         const float px = static_cast<float>(pk.pos.x);
@@ -1004,10 +1372,10 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         const float py = sim.debugGroundHeight(pk.pos.x, pk.pos.z) + pk.y + 0.30f +
                          0.08f * std::sin(static_cast<float>(worldTime) * 2.6f + pk.phase);
         const float spin = static_cast<float>(worldTime) * 55.0f + pk.phase * 40.0f;
-        drawBoxCenter({px, py, pz}, {0.24f, 0.36f, 0.24f}, {142, 186, 178, 255}, 1.0f, 0.0f, spin);
+        drawBoxCenter({px, py, pz}, {0.24f, 0.36f, 0.24f}, {142, 186, 178, 255}, 1.0f,
+                      0.0f, spin, 0.0f, WitnessMaterialKind::Plain, 0.0f, 0.45f);
     }
 
-    // Restrained pale moon-jade 3D projectile crescents (zero neon bloom per Charter §2).
     for (const Projectile& pr : sim.debugProjectiles()) {
         if (!pr.alive) continue;
         const float u = clamp01(pr.t);
@@ -1020,10 +1388,10 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
                                  (180.0f / 3.14159265f) +
                              90.0f;
         drawBoxCenter({static_cast<float>(q.x), py, static_cast<float>(q.z)},
-                      {0.62f, 0.10f, 0.22f}, {168, 206, 204, 255}, 1.0f, 0.0f, yawDeg);
+                      {0.62f, 0.10f, 0.22f}, {168, 206, 204, 255}, 1.0f, 0.0f, yawDeg,
+                      0.0f, WitnessMaterialKind::Plain, 0.0f, 0.75f);
     }
 
-    // Restrained gold/bone 3D diamond lock-on reticle (zero neon).
     if (sim.debugHasLockOn()) {
         const D2 lp = sim.debugLockOnPos();
         const float lx = static_cast<float>(lp.x);
@@ -1031,13 +1399,12 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         const float ly = sim.debugGroundHeight(lp.x, lp.z);
         const float spin = static_cast<float>(worldTime) * 45.0f;
         drawBoxCenter({lx, ly + 1.35f, lz}, {0.16f, 0.16f, 0.16f}, {214, 186, 126, 255},
-                      1.0f, 45.0f, spin);
+                      1.0f, 45.0f, spin, 0.0f, WitnessMaterialKind::Plain, 0.0f, 0.65f);
     }
 }
 
 void WitnessScene::drawRainStreaks(const WitnessCamera& cam, const Simulation& sim,
                                    double worldTime) {
-    // Presentation-only deterministic rain; suppressed inside ProofHall interior volume.
     const Camera3D& rc = cam.raylibCamera();
     const float baseY = sim.debugGroundHeight(rc.target.x, rc.target.z);
     const float ceilY = kTerraceY + kProofHall.ceilingH;
@@ -1052,7 +1419,6 @@ void WitnessScene::drawRainStreaks(const WitnessCamera& cam, const Simulation& s
         const float rz = rc.target.z + (hashUnit(s + 17U) - 0.5f) * 34.0f;
         const float phase = std::fmod(hashUnit(s + 53U) * 14.0f + t * 13.5f, 14.0f);
         const float ry = baseY + 14.0f - phase;
-        // Strict interior suppression (Q7): no rain falls through the roof into the room.
         if (insideProofHallInterior(rx, rz, 0.0) && ry < ceilY) continue;
         rlVertex3f(rx, ry, rz);
         rlVertex3f(rx - 0.14f, ry - 0.85f, rz + 0.06f);
@@ -1071,8 +1437,6 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
     const float flicker = 0.94f + 0.06f * std::sin(t * 4.3f);
     const float mistBaseY = std::clamp(rc.target.y - 2.3f, -8.0f, 8.0f);
 
-    // Select 5 lanterns: exact Proof Slice set in the South Gate/ProofHall zone
-    // (cached so SetShaderValueV is uploaded once), nearest 5 elsewhere.
     const bool inProofSlice = (rc.target.z > 75.0f && std::fabs(rc.target.x) < 35.0f) ||
                               compoundLanterns_.size() <= 5;
     if (!(inProofSlice && lastLampsWereProofSlice_)) {
@@ -1124,6 +1488,10 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
 
     cutoutQueue_.clear();
     lastCutoutAlpha_ = -1.0f;
+    lastOpaqueUVScale_ = -1.0f;
+    lastOpaqueEmissive_ = -1.0f;
+    lastCutoutUVScale_ = -1.0f;
+    lastCutoutEmissive_ = -1.0f;
     uploadFrameUniforms(opaqueShader_);
     unitCube_.materials[0].shader = opaqueShader_.shader;
     unitCyl_.materials[0].shader = opaqueShader_.shader;
@@ -1136,7 +1504,8 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
     ClearBackground(mistClearColor());
     rlSetClipPlanes(kNearPlane, kFarPlane);
     BeginMode3D(rc);
-    // Pass 1: all opaque draws in one uninterrupted Early-Z pass (front-to-back).
+
+    // Pass 1: all opaque draws in one uninterrupted Early-Z pass.
     drawEntities(cam, sim, worldTime, indoorCull);
     drawProofHall(cam);
     drawSouthGateAndWalls(cam);
@@ -1161,7 +1530,9 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
                                SHADER_UNIFORM_FLOAT);
                 lastCutoutAlpha_ = cd.alpha;
             }
+            uploadSurfaceParams(cutoutShader_, cd.worldUVScale, cd.emissive);
             if (cd.kind == 0) {
+                applyMaterialToModel(unitCube_, cd.material);
                 unitCube_.transform = MatrixIdentity();
                 if (std::fabs(cd.rotX) > 1e-4f) {
                     DrawModelEx(unitCube_, cd.pos, {1.0f, 0.0f, 0.0f}, cd.rotX, cd.size, cd.tint);
@@ -1171,11 +1542,18 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
                     DrawModelEx(unitCube_, cd.pos, {0.0f, 1.0f, 0.0f}, cd.rotY, cd.size, cd.tint);
                 }
             } else if (cd.kind == 1) {
+                applyMaterialToModel(unitCube_, WitnessMaterialKind::Plain);
                 unitCube_.transform = cd.mat;
                 DrawModel(unitCube_, {0.0f, 0.0f, 0.0f}, 1.0f, cd.tint);
                 unitCube_.transform = MatrixIdentity();
-            } else {
+            } else if (cd.kind == 2) {
+                applyMaterialToModel(unitCyl_, cd.material);
                 DrawModelEx(unitCyl_, cd.pos, {0.0f, 1.0f, 0.0f}, 0.0f, cd.size, cd.tint);
+            } else if (cd.kind == 3 && cd.model != nullptr) {
+                cd.model->materials[0].shader = cutoutShader_.shader;
+                applyMaterialToModel(*cd.model, cd.material);
+                DrawModelEx(*cd.model, cd.pos, {0.0f, 1.0f, 0.0f}, cd.rotY, cd.size, cd.tint);
+                cd.model->materials[0].shader = opaqueShader_.shader;
             }
         }
         unitCube_.materials[0].shader = opaqueShader_.shader;
@@ -1210,7 +1588,6 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
     const float s = std::clamp(std::min(sx, sy), 0.72f, 1.40f);
     const int pad = static_cast<int>(18.0f * s);
 
-    // Subtle restrained top-left identity badge inside safe rect.
     const Player& pl = sim.debugPlayer();
     const CharacterIdentity& cid = sim.debugCharacter();
     const int bw = static_cast<int>(248.0f * s);
@@ -1234,7 +1611,6 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
     drawUiText(vitBuf, static_cast<float>(pad) + 12.0f * s, static_cast<float>(pad) + 44.0f * s,
                12.0f * s, {178, 190, 194, 220}, false);
 
-    // Restrained oppressive presence signal when a higher-rank entity is nearby.
     const float pressure = sim.debugAuraPressure();
     if (pressure > 0.05f) {
         const int pw = static_cast<int>(304.0f * s);
@@ -1247,7 +1623,8 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
         DrawRectangleLines(px, py, pw, ph, {168, 72, 62, 165});
         const char* pLabel = "OPPRESSIVE PRESENCE - HIGHER RANK";
         const float fsz = 11.5f * s;
-        drawUiText(pLabel, static_cast<float>(px) + (static_cast<float>(pw) - measureUiText(pLabel, fsz, true)) * 0.5f,
+        drawUiText(pLabel,
+                   static_cast<float>(px) + (static_cast<float>(pw) - measureUiText(pLabel, fsz, true)) * 0.5f,
                    static_cast<float>(py) + 5.0f * s, fsz, {222, 192, 182, 235}, true);
     }
 

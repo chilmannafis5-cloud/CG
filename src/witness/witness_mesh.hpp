@@ -1,0 +1,86 @@
+#pragma once
+// Parametric dark-xianxia architecture & lantern mesh builder for Witness 3D.
+// Adapted from V.1 ENGGINE-- mesh_builder.cpp: concave cubic Bezier curved
+// Chinese eaves with gable flare & soffits, lathe-turned hanging lanterns,
+// and monumental multi-tier fortress-pagoda landmark with analytic vertex AO.
+
+#include <cstdint>
+#include <vector>
+
+#include "raylib.h"
+
+namespace re::witness {
+
+struct ParametricVertex {
+    Vector3 pos{};
+    Vector3 normal{0.0f, 1.0f, 0.0f};
+    Vector2 uv{};
+    Color color{255, 255, 255, 255};
+};
+
+struct ParametricMesh {
+    std::vector<ParametricVertex> vertices;
+    std::vector<uint32_t> indices;
+
+    bool empty() const { return vertices.empty() || indices.size() < 3u; }
+    void clear() {
+        vertices.clear();
+        indices.clear();
+    }
+};
+
+struct CurvedRoofParams {
+    Vector3 center{};
+    float halfWidth = 6.9f;
+    float halfDepth = 7.9f;
+    float baseY = 5.05f;
+    float ridgeHeight = 2.95f;
+    float eaveCurveLift = 0.55f;
+    float thickness = 0.28f;
+    int slopeSegments = 8;
+    int ridgeSegments = 6;
+    Color tileColor{235, 240, 242, 255};
+    Color trimColor{120, 108, 96, 255};
+};
+
+class MeshBuilder {
+public:
+    void addBox(Vector3 bmin, Vector3 bmax, Color tint = WHITE, float uvScale = 0.35f,
+                float bottomAo = 0.65f, float topAo = 1.0f);
+
+    // Bottom-to-top normalized lathe (safe for top-to-bottom hanging lantern profiles).
+    void addLathe(Vector3 baseCenter, const std::vector<Vector2>& profileRY,
+                  int radialSegments, Color tint = WHITE,
+                  float bottomAo = 0.72f, float topAo = 1.02f);
+
+    // Builds one symmetric concave Bezier slope (-1 = west, +1 = east) with soffit.
+    void addCurvedChineseRoofHalf(const CurvedRoofParams& p, float sideSign,
+                                  bool includeRidge = false);
+
+    // Builds both concave Bezier slopes + central ridge beam.
+    void addCurvedChineseRoof(const CurvedRoofParams& p);
+
+    // Lathe iron suspension cord/cap/tassel and glowing silk body around topHookPos.
+    void addHangingLanternFrame(Vector3 topHookPos, float scale, Color frameColor);
+    void addHangingLanternBody(Vector3 topHookPos, float scale, Color paperColor);
+
+    // Monumental world-spine fortress-pagoda split cleanly by baked material channel.
+    static void addPagodaLandmark(Vector3 baseCenter, float baseRadius, int tiers,
+                                  float tierHeight, float taper, float eaveOverhang,
+                                  MeshBuilder& outStone, MeshBuilder& outTimber,
+                                  MeshBuilder& outRoof);
+
+    const ParametricMesh& mesh() const { return mesh_; }
+
+private:
+    uint32_t pushVertex(Vector3 pos, Vector3 normal, Vector2 uv, Color tint, float ao);
+    void pushTri(uint32_t i0, uint32_t i1, uint32_t i2);
+    void pushQuad(uint32_t i0, uint32_t i1, uint32_t i2, uint32_t i3);
+
+    ParametricMesh mesh_;
+};
+
+// Uploads a ParametricMesh (<= 65535 verts) into a raylib Model with `shader` assigned.
+Model uploadParametricModel(const ParametricMesh& pm, Shader shader);
+
+}  // namespace re::witness
