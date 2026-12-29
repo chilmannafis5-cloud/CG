@@ -21,6 +21,7 @@ set(REVEREND_SOURCES
     src/world/world.cpp
     src/world/world_render.cpp
     src/game/game.cpp
+    src/game/game_village.cpp
     src/game/game_render.cpp
 )
 

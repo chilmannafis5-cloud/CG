@@ -5,6 +5,10 @@
 //   Title -> Gu Yue Village -> gather 5 Primeval Stones -> offer them at the
 //   Spirit Gu Altar -> Aperture Refined (victory) / Aperture Shattered (defeat)
 //
+// The Game class spans three translation units: game.cpp (core loop, player,
+// enemies), game_village.cpp (the village simulation slice) and
+// game_render.cpp (all presentation).
+//
 // Camera: [C]/[Tab] toggles between Locked (ARPG, follows Fang Yuan) and RTS
 // (free-pan, zoom-out, right-click move orders). Movement, combat and world
 // generation are all deterministic functions of input + elapsed time.
@@ -56,6 +60,9 @@ inline const char* phaseName(DayPhase p) {
 constexpr int STONES_NEEDED = 5;
 // Capacity of the clan pavilion treasury (shared by simulation and HUD).
 constexpr int TREASURY_STONE_CAP = 18;
+// Base world seed: every run derives its deterministic world, village and
+// spawns from this base plus the run index (shared by the game TUs).
+constexpr uint32_t BASE_WORLD_SEED = 20261222U;
 
 // Shared UI hit-boxes (screen pixels). Defined here so simulation and rendering
 // always agree on where the clickable buttons are.
