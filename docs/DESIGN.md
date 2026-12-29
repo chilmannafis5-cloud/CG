@@ -28,6 +28,7 @@ Witness boundary is not implemented - see `docs/WITNESS_CHARTER.md`):
 | Simulation | `src/game/game.cpp`, `src/game/game_village.cpp` | Pure state: core loop, player, enemies, pickups, projectiles, state machine (`game.cpp`); village simulation, clock/schedules, villagers, resources, security (`game_village.cpp`). Fixed 60 Hz step, no rendering. |
 | Presentation | `src/game/game_render.cpp`, `src/game/game_ui.cpp`, `src/world/world_render.cpp`, `src/core/batch.cpp` | Reads state, projects to screen, emits triangles through `Painter`, then raylib UI/text. |
 | Deterministic state hashing | `src/core/simhash.hpp` | Deterministic state hashing for replay/soak determinism. |
+| Verification harness | `src/verify/` (split from `src/main.cpp` in Phase 1.5): smoke, capture, soak entry points; no simulation or rendering logic. |
 
 Screen coordinates never flow back into the simulation; the simulation never calls the GPU.
 That separation is what makes `--smoke` deterministic and `--capture` reproducible.
@@ -206,8 +207,8 @@ Charter governs presentation and Phase 2. The governing rules:
   home, possessions, routine, needs, dependencies, obligations and relationships.
 - Systems must declare what they consume, produce, and what depends on them.
 
-Current status and layer order (Phase 1.4 docs complete; the Phase 1.5 verification split
-is next; then the Phase 2 Witness Proof Slice and Go/No-Go decision; content expansion
+Current status and layer order (Phase 1.4 docs complete; Phase 1.5 verification split
+complete; next is the Phase 2 Witness Proof Slice and Go/No-Go decision; content expansion
 follows only after a Phase 2 Go decision):
 
 | # | Layer | Status in this build |

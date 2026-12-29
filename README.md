@@ -69,7 +69,8 @@ governing plan and the layer status.
 
 ```
 src/
-  main.cpp              window, fixed-step loop, input mapping, --smoke / --capture / --soak
+  main.cpp              window, fixed-step loop, input mapping, CLI dispatch
+  verify/               verification harness: smoke, capture, soak
   core/                 math, palette, Painter (batched rlgl triangles), camera, audio
   world/                 infinite procedural world (chunks, props) + its renderer
   game/                  game simulation (game.cpp, game_village.cpp) and presentation/UI

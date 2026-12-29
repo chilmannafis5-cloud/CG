@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-28 (Phase 1.4 documentation truth-pass complete).
+Last updated: 2026-12-28 (Phase 1.5 verification split complete).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -77,7 +77,11 @@ is not implemented yet). The current split:
 
 ```
 src/main.cpp                window setup, fixed-step loop (60 Hz, max 5 steps), input
-                            edge-mapping, CLI: --smoke --capture <dir> --soak [days] --help
+                            edge-mapping, CLI dispatch: --smoke --capture <dir> --soak [days] --help
+src/verify/harness.hpp/.cpp shared harness: Script, Checker, renderSmokeFrame, kStep
+src/verify/smoke.cpp        runSmoke: 98-check deterministic verification
+src/verify/capture.cpp      saveScreenshot, runCapture: 13 named screenshots
+src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks
 src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier helpers
 src/core/theme.hpp          palette `re::pal` ("Vector Manim": ink, parchment, gold,
                             cinnabar, jade, moon, soil, wood, water)
@@ -122,7 +126,7 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
    this, terrain tiles were invisible. `end()` restores culling.
 3. **Screen capture must flush the batch first.** `rlReadScreenPixels` (inside
    `LoadImageFromScreen`) does not call `rlDrawRenderBatchActive()`; `saveScreenshot` in
-   `main.cpp` does it explicitly.
+   `src/verify/capture.cpp` does it explicitly.
 4. **Floating origin.** World positions are doubles; `IsoCamera::project` subtracts the
    camera position before converting to float pixels, so 10-million-unit coordinates stay
    jitter-free.
@@ -243,8 +247,9 @@ threaten villagers, paid guards defend, walled perimeter with four gates), emerg
 (wolf tide + market day). See the historical appendix for detail.
 
 Next, in the revised order:
-1. **Finish Phase 1 stabilization** (Phase 1.4 docs complete; next is the Phase 1.5
-   verification split).
+1. **Phase 1.5 complete**: verification harness split from `src/main.cpp` into
+   `src/verify/` (smoke, capture, soak). Behavior unchanged: smoke 98/0, capture
+   13/0, soak 3 = 8/0, `--soak 0` exits 2.
 2. **Then Phase 2 Witness Proof Slice per `docs/WITNESS_CHARTER.md`**: candidates,
    proof slice, probes/evidence, formal Go/No-Go; no broad simulation/content expansion
    first.

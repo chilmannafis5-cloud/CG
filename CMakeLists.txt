@@ -24,6 +24,10 @@ set(REVEREND_SOURCES
     src/game/game_village.cpp
     src/game/game_render.cpp
     src/game/game_ui.cpp
+    src/verify/harness.cpp
+    src/verify/smoke.cpp
+    src/verify/capture.cpp
+    src/verify/soak.cpp
 )
 
 add_executable(reverend_engine ${REVEREND_SOURCES})
