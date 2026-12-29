@@ -202,3 +202,75 @@ The following topics are explicitly out of scope for Phase 2 and must not be pur
 - Save/load state persistence features.
 - Full project content migration prior to a formal Go decision.
 - Mass asset production or full-game art pipelines.
+
+---
+
+## 11. Amendments
+
+Amendments are appended here. The original pre-registered text in Sections 1-10 above is
+left unchanged; where an amendment narrows that text, the amendment governs and the original
+text is kept for the record.
+
+### Amendment A-1: Phase 2 Candidate Scope Restricted to Candidate A
+
+- **Date**: 2026-12-29.
+- **Timing**: Made **before the first Candidate A measurement**. No Phase 2 candidate code
+  existed and no Phase 2 probe, frame metric or contact sheet had been recorded at the time of
+  this amendment.
+- **Amends**: Section 5 ("Candidate Evaluation") and the "all three candidates" clause in
+  Section 9 ("Candidate Disqualification & Architecture Fallback").
+
+**Amendment.**
+1. Phase 2 evaluates **Candidate A only**: True 3D (full 3D mesh pipeline) with the
+   perspective Witness third-person follow camera.
+2. **Candidate B (Stylized Hybrid) and Candidate C (Restricted 2.5D) are removed from the
+   mandatory Phase 2 evaluation.** They are not authorized as Phase 2 experiments. They may
+   only be reintroduced by a further written amendment made before any measurement of them.
+3. Disqualification rule, restated for a single candidate: Candidate A receives the one
+   bounded fix round of Section 9. If Candidate A fails any hard gate after that fix round,
+   Phase 2 concludes as a formal **No-Go**, and the proof slice parameters and architectural
+   assumptions must be re-evaluated before any further production work.
+4. **Reference hardware**: this PC (HP EliteBook 830 G6) is the pre-registered reference
+   hardware. The full hardware and build-flags record is kept in
+   `docs/evidence/PHASE2_EVIDENCE.md` and is fixed before the first measurement.
+
+**Technical rationale.**
+- The Witness Charter's binding requirements (perspective follow framing at 8-16% character
+  height, camera collision with a 0.08-0.10 m near plane and ~0.25 m wall clearance,
+  sight-corridor occlusion cutout, continuous physical interiors) are native 3D camera
+  problems. Candidate A tests them directly; B and C would have to emulate them on top of a
+  projection that was not designed for them.
+- Candidate B would require deep rework of the existing batched vector renderer
+  (`Painter`/`IsoCamera`) with unclear integration points, i.e. a second renderer on the
+  frozen baseline.
+- Candidate C would change the framing and input model of the whole game while still having
+  to prove continuous interiors and occlusion under a fixed axonometric view.
+- Evaluating one candidate keeps the proof slice bounded and avoids the dual-renderer
+  maintenance cost listed in Section 8.
+
+**Governance rationale.**
+- Section 1 requires that pre-registered scope be changed only by explicit written amendment
+  before candidate evaluation begins. This amendment is that record.
+- Restricting the candidate set does not loosen any acceptance criterion: a single candidate
+  must still pass every hard gate on a pass/fail basis, and human review still cannot waive a
+  failed gate (Section 10).
+
+**Unchanged (binding).**
+- **All hard gates and every threshold in Section 6 are unchanged**, including: the 8-16%
+  character height band with >= 90% of sampled frames in the follow band; zero routine
+  low-angle shots and <= 1 geometry-triggered low-angle beat per 90 s; p95 yaw speed
+  < 20 deg/s; no frame-to-frame camera position discontinuity > 0.15 m; zero FOV snaps;
+  fully occluded subject <= 250 ms, response within 2 frames (~33 ms), cutout clear within
+  100 ms, restoration within 250 ms, >= 98% subject visibility on the test route with zero
+  flicker; 0.20-0.25 m occlusion clearance margin; ~0.25 m wall clearance and 0.08-0.10 m
+  near plane; zero camera-in-geometry frames and zero shell/void leaks; continuous doorway
+  traversal with zero loading stalls > 100 ms; post-warmup frame time p95 <= 16.7 ms and max
+  <= 33.0 ms on the reference hardware; the 960x540 / 1280x720 / 1920x1080 / non-16:9
+  viewport matrix; identical `stateHash()` under at least two camera/viewport policies; and
+  the 15-day soak / smoke 98-0 / capture 13-0 suite baselines.
+- The proof slice content of Section 5 is unchanged: one gate, one street segment, one
+  full-volume building with a physical continuous interior, one player character, one NPC,
+  one enemy, and weather, with continuous exterior -> interior -> exterior traversal through
+  the same doorway.
+- All ten probes of Section 7, the fallback chain and forbidden fallbacks of Section 9, the
+  decision rule and the Phase 2 non-goals of Section 10 remain in force.

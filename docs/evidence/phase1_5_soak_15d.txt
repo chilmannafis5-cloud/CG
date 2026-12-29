@@ -1,0 +1,38 @@
+ninja: no work to do.
+
+[OK] Build succeeded: C:\Users\HP\Desktop\MANIM\build\reverend_engine.exe
+[soak] 15 in-game days, 432000 fixed 1/60 s steps per run, passive input
+[soak] setup: both runs park the player at (15.50, -7.00) with one setup-only relocation; passive input thereafter
+[PASS] run A stays in Playing for the whole soak (ends in state 1)
+[PASS] run B stays in Playing for the whole soak (ends in state 1)
+[PASS] run A and run B replay identical per-day hashes and metrics
+[PASS] run A and run B end on the same state hash (0x6c136b774d692022)
+[PASS] every sampled day satisfies the resource, population and finiteness invariants (15/15 days clean)
+[PASS] at least one market day begins (5)
+[PASS] at least one wolf tide begins (7)
+[PASS] at least one wolf tide ends (7)
+
+[soak] run A per-day trace (hash | hp | well/treasury/granary | guards/unpaid | tide market gates | enemies)
+  day  1  d64d9dc8faeafd15  hp 100.0/100  4/ 0/58  1/1  0 0 0  enemies  64
+  day  2  f98b003f796b9ab3  hp 100.0/100  5/ 0/60  2/4  0 0 0  enemies  63
+  day  3  ea3317279eb6ed8d  hp 100.0/100  5/ 0/60  2/4  0 0 0  enemies  63
+  day  4  f6c51b8cf5dc4a88  hp 100.0/100  5/ 0/60  1/4  0 0 0  enemies  63
+  day  5  90f88c60e8f605fb  hp 100.0/100  5/ 0/60  0/4  0 0 0  enemies  63
+  day  6  0c6023b17ae2e300  hp 100.0/100  5/ 0/60  2/4  0 0 0  enemies  63
+  day  7  d377e08b9607b299  hp 100.0/100  5/ 0/60  1/4  0 0 0  enemies  63
+  day  8  ce3397c4dee28b2b  hp 100.0/100  5/ 0/60  1/4  0 0 0  enemies  63
+  day  9  820373a80b8c5c50  hp 100.0/100  5/ 0/60  1/4  0 0 0  enemies  63
+  day 10  9adec7cafe064d73  hp 100.0/100  5/ 0/58  0/4  0 0 0  enemies  63
+  day 11  6adad139633735f5  hp 100.0/100  5/ 0/60  2/4  0 0 0  enemies  63
+  day 12  23ecf0e2111666d9  hp 100.0/100  5/ 0/60  1/4  0 0 0  enemies  63
+  day 13  f2e31087f8ab2458  hp 100.0/100  5/ 0/60  2/4  0 0 0  enemies  63
+  day 14  d1cf967a99c9295b  hp 100.0/100  5/ 0/53  2/4  0 0 0  enemies  63
+  day 15  6c136b774d692022  hp 100.0/100  5/ 0/56  1/4  0 0 0  enemies  63
+[soak] run A final: hash 6c136b774d692022, pos (15.50, -7.00), hp 100.0, stamina 100.0, essence 100.0
+[soak] resources: well 5/5, treasury 0/18, granary 56/60, merchant earned 0 stones
+[soak] village: 22 villagers, 55 buildings, loyalty -0.771, max bond 1.000, merchant opinion 0.000
+[soak] coverage: market 5 starts / 5 ends, wolf tides 7 starts / 7 ends
+[soak] maxima: enemies 64, pickups 65, projectiles 0, tide wolves 0, wounded 11, hungry 0
+[soak] world: chunks 98, props 1034, elapsed 2259.1 s
+
+SOAK RESULT: 8 passed, 0 failed
