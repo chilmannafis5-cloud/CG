@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-28 (Phase 1.5 verification split complete).
+Last updated: 2026-12-29 (Phase 2.4 complete — Candidate A True 3D Witness GO).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -37,14 +37,18 @@ Current verification status:
 
 | Check | Result |
 |---|---|
-| Build | clean, with the known pre-existing warnings above |
-| `build.bat smoke` | **98 passed, 0 failed** |
+| Build | clean, **0 new warnings** (only pre-existing `batch.cpp::arc()` warning) |
+| Boundary audit | **`BOUNDARY_AUDIT_HITS=0`** (`src/sim/*`, `world.hpp`, `world.cpp`, `proof_slice.hpp`) |
+| `reverend_engine.exe --smoke` | **98 passed, 0 failed** |
 | `build.bat capture` | **13 saved, 0 failed** |
-| `build.bat soak 3` | **8 passed, 0 failed** (independently verified Phase 1.3 acceptance run) |
-| Visual review | all captures inspected; no known layout/render defects |
+| `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `44b47371684c6494`) |
+| `reverend_engine.exe --probe-witness` | **11 passed, 0 failed** (Run B; `720p p95=8.85 ms`, `1080p p95=12.25 ms / max=23.03 ms`) |
+| `reverend_engine.exe --soak 15` | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
-The 15-day soak is required by the Phase 2 Witness Charter gate (docs/WITNESS_CHARTER.md) and has not
-been independently re-verified. `--soak 0` exits with code 2.
+Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
+`docs/evidence/PHASE2_EVIDENCE.md` §6–8. Run `cmd /c build.bat witness` to launch the
+interactive 3D Witness Proof Slice. `--soak 0` exits with code 2.
 
 ## 3. Controls
 
@@ -77,38 +81,35 @@ is not implemented yet). The current split:
 
 ```
 src/main.cpp                window setup, fixed-step loop (60 Hz, max 5 steps), input
-                            edge-mapping, CLI dispatch: --smoke --capture <dir> --soak [days] --help
+                            edge-mapping, CLI dispatch: --smoke --capture <dir> --soak [days]
+                            --probe-camera-independence --test-proof-slice --witness-slice
+                            --probe-witness --help
 src/verify/harness.hpp/.cpp shared harness: Script, Checker, renderSmokeFrame, kStep
 src/verify/smoke.cpp        runSmoke: 98-check deterministic verification
 src/verify/capture.cpp      saveScreenshot, runCapture: 13 named screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks
+src/verify/probe_camind.cpp runProbeCameraIndependence: Phase 2 Probe 9 (25k steps)
+src/verify/slice_test.cpp   runProofSliceTest: Phase 2.1 ProofHall standalone self-test
+src/verify/probe_witness.cpp runProbeWitness: Phase 2.2+2.3 Probes 1-8 & 10 (vsync off)
+src/sim/simulation.hpp/.cpp standalone camera-independent Simulation + SimCommand
+src/sim/sim_village.cpp     village simulation, clock/schedules, villagers, resources, security
+src/witness/witness_camera.hpp/.cpp Candidate A True 3D Witness camera + 9-ray cutout occlusion
+src/witness/witness_scene.hpp/.cpp  lightweight GLSL 330 3D Proof Slice renderer + rain/mist
+src/witness/witness_mode.hpp/.cpp   interactive --witness-slice entry point
 src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier helpers
 src/core/theme.hpp          palette `re::pal` ("Vector Manim": ink, parchment, gold,
                             cinnabar, jade, moon, soil, wood, water)
-src/core/batch.hpp/.cpp     `Painter` - batched rlgl triangles (the only world renderer)
-src/core/camera.hpp         `IsoCamera` - 2:1 diamond projection, floating origin
-                            (double-precision world, camera-relative float output),
-                            locked (ARPG) / free (RTS) behaviours, zoom clamps
+src/core/batch.hpp/.cpp     `Painter` - batched rlgl triangles (legacy 2.5D renderer)
+src/core/camera.hpp         `IsoCamera` - legacy 2.5D projection (shell-only)
 src/core/audio.hpp/.cpp     procedural PCM synthesis + `Sfx` enum (skipped headless)
-src/world/world.hpp/.cpp    `World` - deterministic chunk streaming (CHUNK_SIZE 16,
-                            CHUNK_RADIUS 4 => 9x9 active bubble + 1-chunk hysteresis
-                            ring, up to 11x11 = 121 resident chunks), terrain tiles,
-                            props, spawn requests; Gu Yue Village authored props
-                            (semantic `BuildingRole`s); shared collision
-                            (`propBlocks`, `blockedCircle`)
-src/world/nav.hpp           `NavGrid` - walkability grid baked from the same collision
-                            truth + A* with no corner cutting (settlement-agnostic)
-src/world/world_render.cpp  ground/tiles/paths/field/apse + every prop renderer
-                            (frozen prototype presentation)
-src/game/game.hpp           Game API, tuning constants, UI hit-box helpers, STONES_NEEDED
-src/game/game.cpp           core simulation: core loop, player, enemies, pickups,
-                            projectiles, state machine
-src/game/game_village.cpp   village simulation: clock/schedules, villagers, resources,
-                            security, village tuning constants
-src/game/game_render.cpp    world/character/battlefield presentation; `renderWorld()`;
-                            `Game::render()`
-src/game/game_ui.cpp        fonts/text helpers, HUD, minimap, altar marker, title/help/
-                            pause/end overlays
+src/world/proof_slice.hpp   single source of truth for ProofHall & South Gate geometry
+src/world/world.hpp/.cpp    `World` - deterministic chunk streaming, terrain tiles, props,
+                            canonical gate state, pure memoized `propsForChunk`, collision
+src/world/nav.hpp           `NavGrid` - walkability grid baked from the same collision truth
+src/world/world_render.hpp/.cpp frozen legacy 2.5D prop/ground renderer (minimal ProofHall draw)
+src/game/game.hpp/.cpp      Game shell over Simulation (IsoCamera, input adapter, RTS render cache)
+src/game/game_render.cpp    legacy 2.5D world/character/battlefield presentation
+src/game/game_ui.cpp        fonts/text helpers, HUD, minimap, altar marker, overlays
 assets/fonts/               Cinzel.ttf, Spectral-{Regular,SemiBold,Italic}.ttf + OFL
 ```
 
@@ -247,27 +248,41 @@ threaten villagers, paid guards defend, walled perimeter with four gates), emerg
 (wolf tide + market day). See the historical appendix for detail.
 
 Next, in the revised order:
-1. **Phase 1.5 complete**: verification harness split from `src/main.cpp` into
-   `src/verify/` (smoke, capture, soak). Behavior unchanged: smoke 98/0, capture
-   13/0, soak 3 = 8/0, `--soak 0` exits 2.
-2. **Then Phase 2 Witness Proof Slice per `docs/WITNESS_CHARTER.md`**: candidates,
-   proof slice, probes/evidence, formal Go/No-Go; no broad simulation/content expansion
-   first.
-3. **Only after a Phase 2 Go decision** return to the simulation/content backlog:
-   character creation + innate aptitude per `docs/DESIGN.md` §12, interiors,
-   gate policy/patrols, relationships, etc.
-4. Preserve settlement-scoped, stable-ID, migration-friendly rules.
+1. **Phase 2 COMPLETE — Formal `GO` (Candidate A: True 3D Witness)**:
+   - 2.0a (`cfb09b6`): compile-time `Simulation` / presentation split.
+   - 2.0b (`05ea6f4`): Probe 9 Camera Independence (`7/0`, `0` diffs across 25,000 steps).
+   - 2.1 (`34bcb1b`): `ProofHall` single-source spec, collision, NavGrid, Dusk NPC interior
+     rule (fixed `v.target = goalPoint`), standalone slice test (`11/0`).
+   - 2.2 + 2.3 (`1fb292a`): Candidate A True 3D Witness Proof Slice (`--witness-slice`)
+     and Probes 1–8 & 10 (`11/0` Run B on Intel UHD 620).
+   - 2.4: refreshed 15-day soak (`8/0`, `0x3f2d80fa3cb1f746`), human review notes, and
+     formal `GO` recorded in `docs/evidence/PHASE2_EVIDENCE.md`.
+2. **Next — Phase 3 (post-Go, strictly C++17 + raylib)**:
+   - Interactive Witness camera polish from human review (mouse-orbit / gentle heading
+     auto-follow within `< 20 deg/s`, lift camera clearance above South wall lip,
+     Defeat/Respawn flow in `--witness-slice`).
+   - Procedural 3D articulated character rig + pose damping & architecture/material
+     detail upgrade (keeping Intel UHD 620 60 FPS headroom).
+   - Grounded Dark Souls 2 combat movement feel (`InputBuffer 0.25 s`, pivot arc,
+     two-phase dodge roll, lock-on).
+   - Post-Go simulation & content backlog per `docs/DESIGN.md` §10 & §12 (character
+     creation + innate aptitude, full-settlement interiors, woodcutter/supply causal
+     loops, equipment/aperture/Gu systems, investigation/trace mechanics).
+3. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands
 
 ```bat
-cmd /c "build.bat smoke 2>&1" | Select-Object -Last 5
-cmd /c "build.bat capture 2>&1" | Select-Object -Last 3
-cmd /c "build.bat soak 3 2>&1" | Select-Object -Last 5
+cmd /c build.bat smoke
+cmd /c build.bat capture
+cmd /c build.bat test-proof-slice
+cmd /c build.bat probe-camind
+cmd /c build.bat probe-witness
+cmd /c build.bat soak 15
 ```
 
-Expected: `SMOKE RESULT: 98 passed, 0 failed`, `CAPTURE RESULT: 13 saved, 0 failed`, and
-`SOAK RESULT: 8 passed, 0 failed`.
+Expected: smoke `98/0`, capture `13/0`, slice test `11/0`, probe-camind `7/0`,
+probe-witness `11/0`, soak 15 `8/0` (`0x3f2d80fa3cb1f746`).
 
 ---
 

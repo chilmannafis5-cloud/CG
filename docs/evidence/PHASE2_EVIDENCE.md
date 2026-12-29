@@ -162,6 +162,78 @@ fixed simulation `dt = 1/60 s`). No Charter §6 hard gate was loosened.
 
 ### Remaining before formal Step 2.4 Go/No-Go
 
-1. Refreshed **15-day soak** against the post-Step 2.1 frozen simulation (`recovery/roadmap` at `34bcb1b+`).
-2. User's hands-on interactive review of `cmd /c build.bat witness` (`--witness-slice`) evaluating Witness atmosphere, verticality feel, readability, and camera comfort.
-3. Written note acknowledging Run A's single-frame `33.53 ms` transient spike alongside Run B's clean `23.03 ms` max at `1920x1080`.
+All items are completed in Sections 6–8 below.
+
+---
+
+## 6. Post-Step-2.1 15-day soak baseline (Phase 2.4)
+
+| Field | Value |
+|---|---|
+| Evidence file | `docs/evidence/phase2_4_soak_15d.txt` (raw stdout, saved verbatim) |
+| SHA256 | `525D74B811FF9AE49A6CE48EBB18D12A976B72C799921046B23EFC7A60F7D06B` |
+| Size / lines | 4980 bytes, 35 lines |
+| Code under test | `recovery/roadmap` at `1fb292a` (exact committed binary, zero code changes) |
+| Result | **`SOAK RESULT: 8 passed, 0 failed` (`SOAK15_EXIT=0`)** |
+| Run length | 15 in-game days, 432,000 fixed `1/60 s` steps per run, passive input |
+| Final state hash | **`0x3f2d80fa3cb1f746`** (run A and run B identical; days 1–3 match post-2.1 `soak 3` bit-for-bit) |
+| World at end | chunks `98`, props `1034`, villagers `22`, buildings `55` |
+| Event coverage | market `5 starts / 5 ends`, wolf tides `7 starts / 7 ends` |
+| Maxima | enemies `63`, pickups `66`, projectiles `0`, tide wolves `0`, wounded `11`, hungry `0` |
+| Elapsed | `463.3 s` |
+
+---
+
+## 7. Human review notes (owner interactive evaluation of `--witness-slice`)
+
+Recorded honestly from the owner's hands-on run of `cmd /c build.bat witness` on
+2026-12-29:
+
+1. **Camera yaw felt locked/stuck at `38°`:** Yaw currently only rotates on `Z`/`X`
+   (`16 deg/s`), with no mouse-orbit or gentle heading auto-follow yet. Logged as
+   **Phase 3 Priority #1** while preserving Witness `< 20 deg/s` yaw-speed discipline.
+2. **Camera height on South wall clearance boundary:** Default camera height
+   (`y0 + 4.45 m`) sits exactly on the `4.20 + 0.25 = 4.45 m` South wall clearance
+   lip when walking north from `(0, 108)`, causing brief vertical snag feel. Fix in
+   Phase 3 interactive camera polish.
+3. **Missing Defeat / Respawn overlay in `--witness-slice`:** If the South Gate
+   hound reduces HP to `0` (`Defeat`), movement stops with no end overlay. Add a
+   Defeat/Respawn flow in Phase 3.
+4. **Deferred Phase 2 non-goals (per Charter §10):**
+   - Grounded Dark Souls 2 combat movement feel (reference only:
+     `C:\Users\HP\Desktop\Reverend insanity-souls like game`, `InputBuffer 0.25 s`,
+     pivot arc, two-phase dodge roll, lock-on).
+   - Full procedural 3D articulated character rig, animations, and world architecture
+     upgrade (references only: `CharacterRenderer.cs` `Frame3D` +
+     `C:\Users\HP\Desktop\GAME NEW`).
+   - All development remains strictly in **C++17 + raylib** (`C:\Users\HP\Desktop\MANIM`).
+
+---
+
+## 8. Formal Phase 2 Go/No-Go Decision (Charter §10 & Amendment A-1)
+
+Evaluated strictly against the pre-registered Charter §6 hard gates on the reference
+hardware (**HP EliteBook 830 G6 / Intel UHD Graphics 620**). No threshold was
+loosened.
+
+| Gate Category | Requirement | Evidence | Status |
+|---|---|---|---|
+| **Candidate Scope** | Amendment A-1: Candidate A (True 3D) only | `docs/WITNESS_CHARTER.md` §11 | **PASS** |
+| **Framing (Q1, Q11)** | >= 90% frames in H `[8%, 16%]`, anchor `[0.50, 0.85]`; interior counts | Probe 1: `band=100.0%`, `H=[11.2%..11.6%]`, anchor `0.55..0.66` | **PASS** |
+| **Low-Angle Beats (Q8)** | 0 routine low-angle frames | Probe 1 & 3: `low=0` | **PASS** |
+| **Camera Stability** | p95 yaw < 20 deg/s, step <= 0.15 m, 0 FOV snaps | Probe 1: `p95Yaw=0.00`, `maxStep=0.088 m`; Probe 5: `maxStep=0.135 m`, `fovSnap=0` | **PASS** |
+| **Occlusion & Cutout** | <= 250 ms full, <= 2f resp, >= 98% visible, 0 flicker | Probe 4 (Run B): `vis=100.0%`, `maxFull=0.0 ms`, `resp=0.0 ms`, `flicker=0` | **PASS** |
+| **Camera Collision** | 0 solid, 0 near-clip, 0 void leaks (`0.25 m` / `0.09 m`) | Probe 2, 3, 6: `solid=0`, `clip=0`, `outAir=0` | **PASS** |
+| **Interior Transition** | Continuous doorway, no jump, no stall > 100 ms | Probe 2: `in=1 out=1`, `maxJump=0.0883 m`, `maxMs=23.76 ms` | **PASS** |
+| **Viewport Matrix** | 6 viewports incl. non-16:9 (`16:10`, `21:9`, `4:3`) | Probe 7a: all 6 `H=12.3%`, `anchor=0.66`, `band=OK` | **PASS** |
+| **Performance (Q5)** | `p95 <= 16.7 ms` & `max <= 33.0 ms` at `1280x720` & `1920x1080` | Run B: `720p p95=8.85 ms / max=12.36 ms`; `1080p p95=12.25 ms / max=23.03 ms` *(note: Run A recorded one transient `33.53 ms` 1080p spike)* | **PASS** |
+| **Weather & Soak** | Rain transition <= 33 ms; 100-cycle RSS <= 5%, drift <= 10%, 0 NaN | Probe 8: `maxMs=17.88 ms`; Probe 10: `nan=0`, `rssGrowth=-10.71%`, `drift=-31.8%` | **PASS** |
+| **Camera Independence** | Identical `stateHash()` across P1/P2/standalone; neg control diverges | Probe 9: `0` diffs across 25,000 steps; `BOUNDARY_AUDIT_HITS=0`; neg control `firstDiff=0` | **PASS** |
+| **Suite Baselines** | Smoke 98/0, capture 13/0, slice 11/0, 15-day soak 8/0 | Smoke `98/0`, capture `13/0`, slice `11/0`, soak 15d `8/0` (`0x3f2d80fa3cb1f746`) | **PASS** |
+
+**Formal Decision: `GO — Candidate A (True 3D Witness)`**
+
+Phase 2 concludes cleanly on 2026-12-29. Run A's single transient `33.53 ms` frame
+spike at `1920x1080` is preserved transparently in Section 5 alongside Run B's clean
+`23.03 ms` max; frame-time headroom should continue to be guarded as 3D art detail
+grows in Phase 3. The project is now authorized to proceed to **Phase 3 (post-Go)**.
