@@ -53,7 +53,7 @@ void drawCenteredOverlay(int sw, int sh, const char* title, const char* hint, Co
 
 void drawHelpOverlay(int sw, int sh) {
     const int pw = std::min(sw - 64, 520);
-    const int ph = 290;
+    const int ph = 310;
     const int px = (sw - pw) / 2;
     const int py = (sh - ph) / 2;
     DrawRectangle(px, py, pw, ph, {16, 22, 26, 230});
@@ -63,6 +63,7 @@ void drawHelpOverlay(int sw, int sh) {
         "WASD           Move (camera-relative)",
         "Tab / MMB      Toggle mouse look / Drag orbit yaw",
         "Z / X          Smooth yaw rotation",
+        "F              Toggle enemy lock-on",
         "LMB / J        Crescent Sabre slash",
         "Q              Cast Moonlight Gu (15 essence)",
         "RMB (hold)     Guard / timed parry",
@@ -71,7 +72,7 @@ void drawHelpOverlay(int sw, int sh) {
         "F3             Toggle telemetry HUD",
         "P / Esc        Pause / close overlay",
     };
-    for (int i = 0; i < 10; ++i) {
+    for (int i = 0; i < 11; ++i) {
         DrawText(lines[i], px + 24, py + 58 + i * 20, 13, {196, 206, 208, 230});
     }
     DrawText("Press H, F1, or Esc to close", px + 24, py + ph - 28, 12, {158, 168, 170, 215});
@@ -237,6 +238,7 @@ int runWitnessInteractive(bool startAtProofSlice) {
                                       IsKeyPressed(KEY_RIGHT_SHIFT);
             const bool interactPressed = IsKeyPressed(KEY_E);
             const bool guardHeld = IsMouseButtonDown(MOUSE_BUTTON_RIGHT);
+            const bool lockOnPressed = IsKeyPressed(KEY_F);
 
             int steps = 0;
             while (accumulator >= static_cast<double>(kStep) && steps < 5) {
@@ -250,6 +252,7 @@ int runWitnessInteractive(bool startAtProofSlice) {
                     cmd.dodgePressed = (steps == 0) && dodgePressed;
                     cmd.interactPressed = (steps == 0) && interactPressed;
                     cmd.guardHeld = guardHeld;
+                    cmd.toggleLockOn = (steps == 0) && lockOnPressed;
                     if (mag > 0.01f) {
                         cmd.hasAim = true;
                         cmd.aimPoint = {sim.debugPlayer().pos.x + worldMove.x * 4.0,

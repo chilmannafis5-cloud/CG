@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (Phase 3.4 complete — Lumberjack → Timber → Barricade Repair → Wolf Tide Breach causal chain; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (Phase 3.5a complete — grounded DS2 movement, `0.25 s` input buffer, two-phase dodge roll with incremental Bézier step, and canonical `F` lock-on; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -50,13 +50,14 @@ Current verification status:
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **104 passed, 0 failed** (sim + Lumberjack chain + True 3D Witness TPP) |
+| `reverend_engine.exe --smoke` | **109 passed, 0 failed** (sim + DS2 feel + Lumberjack chain + True 3D Witness TPP) |
 | `build.bat capture` | **10 saved, 0 failed** (True 3D Witness TPP) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `34018fa6a0662899`) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `fc48b2314d4b127a`) |
 | `reverend_engine.exe --probe-witness` (Phase 3.3d `8956b8e`, uncontended) | **11 passed, 0 failed** (`720p p50=4.59/p95=6.51/max=15.47 ms`, `1080p p50=7.09/p95=12.10/max=22.93 ms`, `51 s`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.4, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** across 2 runs while 9 `waterfox` processes (~2.9 GB RAM) were active (Run 1: `p50=8.33/p95=17.71/max=74.39 ms`; Run 2: `p50=7.89/p95=17.31/max=46.04 ms`). Uncontended re-confirmation pending. |
-| `reverend_engine.exe --soak 3` (Phase 3.4) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xdedf07a955a9f442`**, 23 villagers, 56 buildings, `217.3 s`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.4 `c2f8267`, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** while 9 `waterfox` processes (~2.9 GB RAM) were active (Run 1: `p50=8.33/p95=17.71/max=74.39 ms`; Run 2: `p50=7.89/p95=17.31/max=46.04 ms`). Superseded by Phase 3.5a `11/0` below. |
+| `reverend_engine.exe --probe-witness` (Phase 3.5a) | **11 passed, 0 failed** (`720p p50=5.22/p95=8.08/max=11.66 ms`, `1080p p50=7.90/p95=11.95/max=29.51 ms`, `P8 max=11.59 ms`, `P10 drift=-14.7%`) |
+| `reverend_engine.exe --soak 3` (Phase 3.5a) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0x21ca84c324faa1b2`**, 23 villagers, 56 buildings, `238.7 s`) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
@@ -67,7 +68,7 @@ outside the active codebase at `OLD-PROJECT/legacy-2.5d-isometric/` (untracked).
 ## 3. Controls
 
 `WASD` move (screen-relative) - mouse aim - `LMB`/`J` slash - `Q` Moonlight Gu -
-`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `E` offer stones at the
+`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `F` toggle enemy lock-on - `E` offer stones at the
 altar, trade with the merchant, donate 1 Primeval Stone at the clan pavilion (if nearby,
 treasury not full), villager dialogue - `C`/`Tab` camera toggle - wheel zoom
 (0.92-4.4 Locked, 0.55-2.6 RTS) - `Z`/`X` smooth view rotation (also `MMB` drag in
@@ -100,7 +101,7 @@ src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smok
                             --capture <dir>, --soak [days], --probe-camera-independence,
                             --test-proof-slice, --witness-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 104-check deterministic sim + Lumberjack chain + 3D Witness TPP smoke
+src/verify/smoke.cpp        runSmoke: 109-check deterministic sim + DS2 feel + Lumberjack chain + 3D Witness TPP smoke
 src/verify/capture.cpp      runCapture: 10 named True 3D Witness TPP screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks on Simulation
 src/verify/probe_camind.cpp runProbeCameraIndependence: Probe 9 (WitnessCamera, 25k steps)
@@ -181,7 +182,8 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
 | Player | speed 5.3, radius 0.36 |
 | Sabre slash | range 3.35, half-arc 1.12 rad, damage 27, cooldown 0.34 |
 | Moonlight Gu | essence 15, cooldown 0.55, damage 34, 55% splash within 2.0, range 2.8-12.5 |
-| Dodge | stamina 30, cooldown 0.55, 0.36 s along a Bézier over 3.6 units, invulnerable roll+0.05 |
+| Dodge | stamina 30, cooldown 0.55, 0.36 s along an incremental Bézier over 3.6 units (cliff/wall-safe), two-phase i-frames 0.24 s + vulnerable recovery 0.12 s |
+| DS2 combat feel | `0.25 s` input buffer (dodge/attack/cast queued through roll/recovery), pivot inertia (`rate 9.5` on sharp reversals), swing/guard-break move damp (`0.38x`/`0.30x`), canonical lock-on (`16 m` acquire / `22 m` break) |
 | Essence regen | 8.5/s after 0.9 s |
 | Stamina regen | 27/s after 0.70 s |
 | Guard (hold RMB) | frontal arc ±66°, chip damage 12%, stamina cost 1.45x damage; parry window 0.16 s (no cost, staggers attacker); guard break 0.85 s |
@@ -285,12 +287,16 @@ Next, in the revised order:
      `OLD-PROJECT/legacy-2.5d-isometric/` (zero dual-renderer debt, **0 compiler warnings**).
    - **3.3d (`8956b8e`):** register Mid/Upper compound buildings into `WitnessCamera`'s
      collider/cutout registry (`smoke 98/0`, uncontended `probe-witness 11/0`).
-   - **3.4 (this commit):** validated **one full causal chain** (Lumberjack → Timber →
+   - **3.4 (`c2f8267`):** validated **one full causal chain** (Lumberjack → Timber →
      Barricade Repair → Wolf Tide Breach) in `Simulation` with deterministic verification
      (`smoke 104/0`, `soak 3 8/0` hash `0xdedf07a955a9f442`, `probe-camind 7/0` hash
      `34018fa6a0662899`).
-   - **3.5a (next):** grounded DS2 combat/movement feel (`InputBuffer 0.25 s`, pivot inertia,
-     swing/stagger commitment, two-phase dodge roll i-frames/recovery, canonical lock-on).
+   - **3.5a (this commit):** grounded DS2 combat/movement feel (`0.25 s` input buffer,
+     pivot inertia, swing/stagger commitment, two-phase dodge roll `0.24 s` i-frames +
+     `0.12 s` vulnerable recovery, incremental Bézier roll step fixing cliff/wall tunneling,
+     canonical `F` lock-on with 3D diamond reticle). Verified `smoke 109/0`, `slice 11/0`,
+     `probe-camind 7/0` (`fc48b2314d4b127a`), `capture 10/0`, `soak 3 8/0`
+     (`0x21ca84c324faa1b2`), `probe-witness 11/0`.
    - **3.5b+:** classless equipment/Gu/apparatus capacity, qualitative Rank 1–5
      perception gulf, investigation/tracking Gu, and character creation + innate aptitude
      (`docs/VISION.md`, `docs/DESIGN.md §10 & §12`).
@@ -307,9 +313,8 @@ cmd /c build.bat probe-witness
 cmd /c build.bat soak 15
 ```
 
-Expected: smoke `104/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
-(`34018fa6a0662899`), probe-witness `11/0` (uncontended; see Section 2 note on `Probe 7c`
-under background load), soak 3 `8/0` (`0xdedf07a955a9f442`).
+Expected: smoke `109/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
+(`fc48b2314d4b127a`), probe-witness `11/0`, soak 3 `8/0` (`0x21ca84c324faa1b2`).
 
 ---
 

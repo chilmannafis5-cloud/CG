@@ -972,6 +972,17 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         drawBoxCenter({static_cast<float>(q.x), py, static_cast<float>(q.z)},
                       {0.62f, 0.10f, 0.22f}, {168, 206, 204, 255}, 1.0f, 0.0f, yawDeg);
     }
+
+    // Restrained gold/bone 3D diamond lock-on reticle (zero neon).
+    if (sim.debugHasLockOn()) {
+        const D2 lp = sim.debugLockOnPos();
+        const float lx = static_cast<float>(lp.x);
+        const float lz = static_cast<float>(lp.z);
+        const float ly = sim.debugGroundHeight(lp.x, lp.z);
+        const float spin = static_cast<float>(worldTime) * 45.0f;
+        drawBoxCenter({lx, ly + 1.35f, lz}, {0.16f, 0.16f, 0.16f}, {214, 186, 126, 255},
+                      1.0f, 45.0f, spin);
+    }
 }
 
 void WitnessScene::drawRainStreaks(const WitnessCamera& cam, const Simulation& sim,

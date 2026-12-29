@@ -74,7 +74,10 @@ struct SimCommand {
     bool issueMoveOrder = false;
     D2 moveOrderTarget{0.0, 0.0};
     bool cancelMoveOrder = false;
+    bool toggleLockOn = false;
 };
+
+enum class BufferedAction : uint8_t { None, Attack, Cast, Dodge };
 
 enum class PresentationEventKind : uint8_t { Shake, Sfx };
 
@@ -139,9 +142,16 @@ struct Player {
     bool hasMoveOrder = false;
     D2 moveTarget{};
     float orderAge = 0.0f;
+
+    BufferedAction bufferedAction = BufferedAction::None;
+    float bufferTimer = 0.0f;
+    D2 bufferAim{0.0, 0.0};
+    D2 bufferMoveDir{0.0, 0.0};
+    float bufferMoveMag = 0.0f;
 };
 
 struct Enemy {
+    uint32_t uid = 0;
     uint64_t nodeId = 0;
     uint64_t chunkKey = 0;
     bool fromChunk = false;
@@ -347,6 +357,9 @@ public:
     int debugProjectileCount() const { return static_cast<int>(projectiles_.size()); }
     int debugPropCount() const { return world_.propCount(); }
     int debugChunkCount() const { return world_.loadedChunks(); }
+    bool debugHasLockOn() const { return findLockedEnemy() != nullptr; }
+    D2 debugLockOnPos() const;
+    BufferedAction debugBufferedAction() const { return player_.bufferedAction; }
     bool debugAltarNearby() const { return altarNearby_; }
     Enemy* debugLastEnemy() { return enemies_.empty() ? nullptr : &enemies_.back(); }
     int debugVillagerCount() const;
@@ -450,6 +463,7 @@ protected:
     void doAttack(D2 aimPoint);
     void doCast(D2 aimPoint, bool announceMistake);
     void doDodge(const SimCommand& cmd);
+    const Enemy* findLockedEnemy() const;
     void tryInteract();
     bool blockedAt(double x, double z) const;
     void movePlayerGround(float dx, float dz);
@@ -513,6 +527,8 @@ protected:
     bool gatesClosed_ = false;
 
     std::vector<Enemy> enemies_;
+    uint32_t nextEnemyUid_ = 1;
+    uint32_t lockedEnemyUid_ = 0;
     std::vector<Pickup> pickups_;
     std::vector<Projectile> projectiles_;
     std::vector<SlashFx> slashes_;

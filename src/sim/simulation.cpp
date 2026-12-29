@@ -21,6 +21,10 @@ constexpr float ATTACK_STAMINA = 9.0f;
 constexpr float PARRY_WINDOW = 0.16f;
 constexpr float DODGE_COST = 30.0f;
 constexpr float ROLL_DURATION = 0.36f;
+constexpr float ROLL_IFRAME_DUR = 0.24f;
+constexpr float INPUT_BUFFER_WINDOW = 0.25f;
+constexpr float LOCK_ON_RANGE = 16.0f;
+constexpr float LOCK_ON_BREAK_RANGE = 22.0f;
 constexpr float ALTAR_INTERACT_RANGE = 3.9f;
 
 // Axis-separated slide so walking into a rock or wall glides along it.
@@ -108,6 +112,8 @@ void Simulation::resetTitle() {
     tideKills0_ = 0;
     gatesClosed_ = false;
     enemies_.clear();
+    nextEnemyUid_ = 1;
+    lockedEnemyUid_ = 0;
     pickups_.clear();
     projectiles_.clear();
     slashes_.clear();
@@ -137,6 +143,8 @@ void Simulation::resetTitle() {
 void Simulation::beginRun() {
     ++runIndex_;
     enemies_.clear();
+    nextEnemyUid_ = 1;
+    lockedEnemyUid_ = 0;
     pickups_.clear();
     projectiles_.clear();
     slashes_.clear();
@@ -261,6 +269,7 @@ void Simulation::debugSpawnEnemyAt(double x, double z, int variant) { spawnEnemy
 
 void Simulation::spawnEnemyAt(D2 pos, int variant, bool tide) {
     Enemy e;
+    e.uid = nextEnemyUid_++;
     e.nodeId = 0;
     e.chunkKey = 0;
     e.fromChunk = false;
@@ -289,6 +298,21 @@ void Simulation::debugRestorePlayer() {
     player_.push = {0.0f, 0.0f};
     player_.staminaDelay = 0.0f;
     player_.essenceDelay = 0.0f;
+    player_.bufferedAction = BufferedAction::None;
+    player_.bufferTimer = 0.0f;
+}
+
+const Enemy* Simulation::findLockedEnemy() const {
+    if (lockedEnemyUid_ == 0) return nullptr;
+    for (const Enemy& e : enemies_) {
+        if (e.uid == lockedEnemyUid_ && e.alive && !e.removed) return &e;
+    }
+    return nullptr;
+}
+
+D2 Simulation::debugLockOnPos() const {
+    const Enemy* e = findLockedEnemy();
+    return e ? e->pos : D2{0.0, 0.0};
 }
 
 bool Simulation::blockedAt(double x, double z) const {
@@ -375,6 +399,9 @@ uint64_t Simulation::stateHash() const {
     h.val(player_.hasMoveOrder ? 1 : 0);
     h.val(player_.moveTarget.x);
     h.val(player_.moveTarget.z);
+    h.val(lockedEnemyUid_);
+    h.val(static_cast<uint32_t>(player_.bufferedAction));
+    h.val(player_.bufferTimer);
 
     h.val(static_cast<uint32_t>(enemies_.size()));
     for (const Enemy& e : enemies_) {
@@ -501,24 +528,120 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
         }
     }
 
-    // --- actions -------------------------------------------------------------
-    const D2 aimPoint = cmd.hasAim
-                            ? cmd.aimPoint
-                            : D2{pl.pos.x + std::cos(pl.facing) * 4.0,
-                                 pl.pos.z + std::sin(pl.facing) * 4.0};
-    if (cmd.dodgePressed) doDodge(cmd);
-    if (!pl.rolling && !pl.blocking) {
-        if (cmd.attackPressed || cmd.attackHeld) doAttack(aimPoint);
-        if (cmd.castPressed || cmd.castHeld) doCast(aimPoint, cmd.castPressed);
+    // --- lock-on maintenance & toggle ----------------------------------------
+    if (lockedEnemyUid_ != 0) {
+        const Enemy* locked = findLockedEnemy();
+        if (locked == nullptr || ddist(pl.pos, locked->pos) > static_cast<double>(LOCK_ON_BREAK_RANGE)) {
+            lockedEnemyUid_ = 0;
+        }
+    }
+    if (cmd.toggleLockOn) {
+        if (lockedEnemyUid_ != 0) {
+            lockedEnemyUid_ = 0;
+        } else {
+            uint32_t bestUid = 0;
+            float bestScore = LOCK_ON_RANGE + 1.0f;
+            for (const Enemy& e : enemies_) {
+                if (!e.alive || e.removed) continue;
+                const D2 to{e.pos.x - pl.pos.x, e.pos.z - pl.pos.z};
+                const float dist = dlen(to);
+                if (dist > LOCK_ON_RANGE) continue;
+                const float angDiff = dist > 1e-3f ? std::fabs(angleDelta(pl.facing, dangle(to))) : 0.0f;
+                const float score = dist + angDiff * 1.4f;
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestUid = e.uid;
+                }
+            }
+            lockedEnemyUid_ = bestUid;
+        }
+    }
+
+    // --- input buffer tick ---------------------------------------------------
+    if (pl.bufferTimer > 0.0f) {
+        pl.bufferTimer = std::max(0.0f, pl.bufferTimer - dt);
+        if (pl.bufferTimer <= 0.0f) pl.bufferedAction = BufferedAction::None;
+    }
+
+    // --- actions & 0.25s input buffer ----------------------------------------
+    const Enemy* locked = findLockedEnemy();
+    const D2 aimPoint = locked
+                            ? locked->pos
+                            : (cmd.hasAim
+                                   ? cmd.aimPoint
+                                   : D2{pl.pos.x + std::cos(pl.facing) * 4.0,
+                                        pl.pos.z + std::sin(pl.facing) * 4.0});
+    auto clearBuffer = [&pl]() {
+        pl.bufferedAction = BufferedAction::None;
+        pl.bufferTimer = 0.0f;
+    };
+
+    if (cmd.dodgePressed) {
+        if (!pl.rolling && pl.rollCooldown <= 0.0f && pl.guardBreakT <= 0.0f) {
+            doDodge(cmd);
+            clearBuffer();
+        } else {
+            pl.bufferedAction = BufferedAction::Dodge;
+            pl.bufferTimer = INPUT_BUFFER_WINDOW;
+            pl.bufferMoveDir = cmd.moveDir;
+            pl.bufferMoveMag = cmd.moveMag;
+        }
+    }
+    if (cmd.attackPressed) {
+        if (!pl.rolling && !pl.blocking && pl.attackCooldown <= 0.0f && pl.guardBreakT <= 0.0f) {
+            doAttack(aimPoint);
+            clearBuffer();
+        } else {
+            pl.bufferedAction = BufferedAction::Attack;
+            pl.bufferTimer = INPUT_BUFFER_WINDOW;
+            pl.bufferAim = aimPoint;
+        }
+    }
+    if (cmd.castPressed) {
+        if (!pl.rolling && !pl.blocking && pl.castCooldown <= 0.0f && pl.guardBreakT <= 0.0f) {
+            doCast(aimPoint, true);
+            clearBuffer();
+        } else {
+            pl.bufferedAction = BufferedAction::Cast;
+            pl.bufferTimer = INPUT_BUFFER_WINDOW;
+            pl.bufferAim = aimPoint;
+        }
+    }
+    if (!pl.rolling && !pl.blocking && pl.guardBreakT <= 0.0f) {
+        if (cmd.attackHeld && !cmd.attackPressed) doAttack(aimPoint);
+        if (cmd.castHeld && !cmd.castPressed) doCast(aimPoint, false);
+    }
+
+    // Consume buffered action on the first eligible frame after roll/recovery.
+    if (!pl.rolling && pl.bufferedAction != BufferedAction::None && pl.guardBreakT <= 0.0f) {
+        if (pl.bufferedAction == BufferedAction::Dodge && pl.rollCooldown <= 0.0f) {
+            SimCommand bc;
+            bc.moveDir = pl.bufferMoveDir;
+            bc.moveMag = pl.bufferMoveMag;
+            doDodge(bc);
+            clearBuffer();
+        } else if (pl.bufferedAction == BufferedAction::Attack && !pl.blocking &&
+                   pl.attackCooldown <= 0.0f) {
+            const Enemy* lk = findLockedEnemy();
+            doAttack(lk ? lk->pos : pl.bufferAim);
+            clearBuffer();
+        } else if (pl.bufferedAction == BufferedAction::Cast && !pl.blocking &&
+                   pl.castCooldown <= 0.0f) {
+            const Enemy* lk = findLockedEnemy();
+            doCast(lk ? lk->pos : pl.bufferAim, true);
+            clearBuffer();
+        }
     }
 
     // --- rolling along the Bezier dodge path ---------------------------------
     if (pl.rolling) {
+        const float uPrev = clamp01(pl.rollT / pl.rollDur);
         pl.rollT += dt;
         const float u = clamp01(pl.rollT / pl.rollDur);
+        const D2 prevTarget = pl.rollPath.at(easeInOutSine(uPrev));
         const D2 target = pl.rollPath.at(easeInOutSine(u));
-        const double dx = target.x - pl.pos.x;
-        const double dz = target.z - pl.pos.z;
+        const double dx = target.x - prevTarget.x;
+        const double dz = target.z - prevTarget.z;
         if (std::fabs(dx) + std::fabs(dz) > 1e-5) {
             moveWithSlide(world_, pl.pos, dx, dz, PLAYER_RADIUS * 0.78);
         }
@@ -571,9 +694,23 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
         targetVel.x *= 0.42f;
         targetVel.y *= 0.42f;
     }
+    if (pl.attackAnim > 0.0f) {
+        targetVel.x *= 0.38f;
+        targetVel.y *= 0.38f;
+    }
+    if (pl.guardBreakT > 0.0f) {
+        targetVel.x *= 0.30f;
+        targetVel.y *= 0.30f;
+    }
 
     const bool wantsMove = (std::fabs(targetVel.x) + std::fabs(targetVel.y)) > 0.05f;
-    const float rate = wantsMove ? 16.0f : 21.0f;
+    float rate = wantsMove ? 16.0f : 21.0f;
+    const float curSpeed = length(pl.vel);
+    const float tgtSpeed = length(targetVel);
+    if (wantsMove && curSpeed > 1.5f && tgtSpeed > 0.1f) {
+        const float dot = (pl.vel.x * targetVel.x + pl.vel.y * targetVel.y) / (curSpeed * tgtSpeed);
+        if (dot < -0.25f) rate = 9.5f;  // grounded DS2 pivot inertia
+    }
     pl.vel.x = damp(pl.vel.x, targetVel.x, rate, dt);
     pl.vel.y = damp(pl.vel.y, targetVel.y, rate, dt);
 
@@ -593,11 +730,15 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
 
     // --- facing --------------------------------------------------------------
     float want = pl.facing;
-    if (pl.blocking && cmd.hasAim) {
+    const Enemy* lockedFace = findLockedEnemy();
+    if (pl.attackAnim > 0.0f) {
+        want = pl.attackDir;
+    } else if (lockedFace != nullptr) {
+        const D2 toLocked{lockedFace->pos.x - pl.pos.x, lockedFace->pos.z - pl.pos.z};
+        if (dlen(toLocked) > 0.25f) want = dangle(toLocked);
+    } else if (pl.blocking && cmd.hasAim) {
         const D2 ad{aimPoint.x - pl.pos.x, aimPoint.z - pl.pos.z};
         if (dlen(ad) > 0.4f) want = dangle(ad);
-    } else if (pl.attackAnim > 0.0f) {
-        want = pl.attackDir;
     } else if (pl.moving) {
         want = std::atan2(pl.vel.y, pl.vel.x);
     }
@@ -763,7 +904,7 @@ void Simulation::doDodge(const SimCommand& cmd) {
                       pl.pos.z + dir.z * 2.75 - nrm.z * 0.42 * pl.rollSign};
     pl.rollPath.p3 = {pl.pos.x + dir.x * 3.6, pl.pos.z + dir.z * 3.6};
 
-    pl.invuln = std::max(pl.invuln, pl.rollDur + 0.05f);
+    pl.invuln = std::max(pl.invuln, ROLL_IFRAME_DUR);
     pl.attackCooldown = std::max(pl.attackCooldown, 0.10f);
     ghostTimer_ = 0.0f;
     ++dodges_;
@@ -868,7 +1009,7 @@ void Simulation::updateEnemies(float dt) {
                     if (wouldHit) {
                         if (targetVillager != nullptr) {
                             hurtVillager(*targetVillager, e.damage);
-                        } else if (pl.rolling || pl.invuln > 0.0f) {
+                        } else if (pl.invuln > 0.0f) {
                             addFloatText(pl.pos, 2.2f, "Evaded", pal::Moon, 0.75f, 18.0f);
                         } else {
                             parried = hurtPlayer(e.damage, e.pos, &e);
@@ -938,7 +1079,7 @@ void Simulation::updateEnemies(float dt) {
 bool Simulation::hurtPlayer(float dmg, D2 sourcePos, Enemy* attacker) {
     if (state_ != ScreenState::Playing) return false;
     Player& pl = player_;
-    if (pl.invuln > 0.0f || pl.rolling) return false;
+    if (pl.invuln > 0.0f) return false;
 
     float finalDmg = dmg;
     float knock = 7.5f;
@@ -1546,6 +1687,7 @@ void Simulation::spawnEnemyFromRequest(const SpawnRequest& req) {
     }
     const ChunkCoord cc = World::chunkOf(req.x, req.z);
     Enemy e;
+    e.uid = nextEnemyUid_++;
     e.nodeId = req.id;
     e.chunkKey = World::chunkKey(cc.cx, cc.cz);
     e.fromChunk = true;

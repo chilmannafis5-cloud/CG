@@ -228,6 +228,126 @@ int runSmoke() {
         ck.check(parried, "guarding within the parry window staggers the attacker");
     }
 
+    // --- Grounded DS2 movement, input buffer, two-phase roll & lock-on ------
+    {
+        // 1. Input buffer during dodge roll.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        s.idle(2);
+        SimCommand startRoll;
+        startRoll.moveDir = {1.0, 0.0};
+        startRoll.moveMag = 1.0f;
+        startRoll.dodgePressed = true;
+        s.step(startRoll);
+        s.idle(13);  // rollT ~= 0.233s (within 0.25s of roll completion)
+        const uint32_t serial0 = sim.debugPlayer().attackSerial;
+        SimCommand bufAtk;
+        bufAtk.attackPressed = true;
+        s.step(bufAtk);
+        const bool buffered = sim.debugBufferedAction() == re::BufferedAction::Attack;
+        s.idle(12);
+        ck.check(buffered && sim.debugPlayer().attackSerial == serial0 + 1 &&
+                     sim.debugBufferedAction() == re::BufferedAction::None,
+                 "0.25s input buffer queues slash during dodge and fires on recovery");
+
+        // 2. Two-phase dodge roll (early i-frames, late vulnerable recovery).
+        // Roll South against the terrace cliff at (10.0, 37.5) so the player stays
+        // in front of the hound's jaws through the entire roll animation.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(10.0, 36.8);
+        s.idle(2);
+        sim.debugSpawnEnemyAt(10.0, 34.9, 1);  // Bloodfang Hound: windupDur = 0.50s
+        bool earlyInvuln = false;
+        bool lateRecoveryHit = false;
+        int guard = 0;
+        while (guard++ < 120) {
+            const Enemy* hound = sim.debugLastEnemy();
+            if (hound != nullptr && hound->state == EnemyState::Windup &&
+                hound->stateT >= 0.22f) {
+                break;
+            }
+            s.idle(1);
+        }
+        const float hpBeforeRoll = sim.debugPlayer().hp;
+        SimCommand rollIntoCliff;
+        rollIntoCliff.moveDir = {0.0, 1.0};
+        rollIntoCliff.moveMag = 1.0f;
+        rollIntoCliff.dodgePressed = true;
+        s.step(rollIntoCliff);
+        for (int i = 0; i < 24; ++i) {
+            const auto& pl = sim.debugPlayer();
+            if (pl.rolling && pl.rollT < 0.20f && pl.invuln > 0.0f) earlyInvuln = true;
+            if (pl.rolling && pl.rollT >= 0.24f && pl.hp < hpBeforeRoll) lateRecoveryHit = true;
+            s.idle(1);
+        }
+        ck.check(earlyInvuln && lateRecoveryHit && sim.debugPlayer().pos.z < 37.5,
+                 "two-phase dodge roll has early i-frames, vulnerable late recovery, and no cliff tunnel (early=" +
+                     std::to_string(earlyInvuln ? 1 : 0) +
+                     " lateHit=" + std::to_string(lateRecoveryHit ? 1 : 0) +
+                     " z=" + std::to_string(sim.debugPlayer().pos.z) +
+                     " dmg=" + std::to_string(hpBeforeRoll - sim.debugPlayer().hp) + ")");
+
+        // 3. Grounded pivot inertia.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        SimCommand goEast;
+        goEast.moveDir = {1.0, 0.0};
+        goEast.moveMag = 1.0f;
+        for (int i = 0; i < 18; ++i) s.step(goEast);
+        const float eastVx = sim.debugPlayer().vel.x;
+        SimCommand goWest;
+        goWest.moveDir = {-1.0, 0.0};
+        goWest.moveMag = 1.0f;
+        for (int i = 0; i < 3; ++i) s.step(goWest);
+        ck.check(eastVx > 4.0f && sim.debugPlayer().vel.x > 0.0f,
+                 "grounded pivot inertia decelerates reversals (" + std::to_string(eastVx) +
+                     " -> " + std::to_string(sim.debugPlayer().vel.x) + ")");
+
+        // 4. Grounded swing commitment.
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        SimCommand swingMove = goEast;
+        swingMove.attackPressed = true;
+        s.step(swingMove);
+        for (int i = 0; i < 7; ++i) s.step(goEast);
+        const float swingSpeed = re::length(sim.debugPlayer().vel);
+        ck.check(sim.debugPlayer().attackAnim > 0.0f && swingSpeed < 3.0f,
+                 "swing commitment damps movement speed during attack (" +
+                     std::to_string(swingSpeed) + " m/s)");
+
+        // 5. Canonical lock-on toggle, strafe facing, and auto-clear on death.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        sim.debugSpawnEnemyAt(5.4, 2.6, 1);
+        SimCommand lockCmd;
+        lockCmd.toggleLockOn = true;
+        s.step(lockCmd);
+        const bool lockedOn = sim.debugHasLockOn();
+        SimCommand strafeN;
+        strafeN.moveDir = {0.0, -1.0};
+        strafeN.moveMag = 1.0f;
+        for (int i = 0; i < 20; ++i) s.step(strafeN);
+        const D2 lockPos = sim.debugLockOnPos();
+        const float aimDiff = std::fabs(
+            re::angleDelta(sim.debugPlayer().facing,
+                           re::dangle(lockPos - sim.debugPlayer().pos)));
+        for (int attempt = 0; attempt < 4 && sim.debugHasLockOn(); ++attempt) {
+            const D2 ep = sim.debugLockOnPos();
+            sim.debugTeleportPlayer(ep.x - 1.2, ep.z);
+            sim.debugRestorePlayer();
+            SimCommand slash;
+            slash.attackPressed = true;
+            s.step(slash);
+            s.idle(24);
+        }
+        ck.check(lockedOn && aimDiff < 0.35f && !sim.debugHasLockOn(),
+                 "lock-on tracks target while strafing and auto-clears on death");
+    }
+
     // --- Villagers + market merchant ----------------------------------------
     {
         ck.check(sim.debugVillagerCount() >= 15,
