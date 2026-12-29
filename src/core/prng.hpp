@@ -74,8 +74,6 @@ struct Xoshiro256pp {
         return result;
     }
 
-    // Uniform in [0, n). Modulo bias is negligible and fully deterministic.
-    uint32_t below(uint32_t n) { return static_cast<uint32_t>(next() % n); }
     // Uniform float in [0, 1). Mantissa-only extraction keeps it deterministic.
     float unit() { return static_cast<float>((next() & 0x00FFFFFFULL)) / 16777216.0f; }
 };

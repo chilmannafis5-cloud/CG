@@ -11,8 +11,8 @@
 
 #include "raylib.h"
 
-// raylib defines PI / DEG2RAD / RAD2DEG as macros; replace them with typed
-// constants in namespace re so they never collide with our own names.
+// raylib defines PI, DEG2RAD, RAD2DEG as macros. Undef them to avoid macro
+// pollution, then provide typed re::PI constant for our code to use.
 #ifdef PI
 #undef PI
 #endif
@@ -27,8 +27,6 @@ namespace re {
 
 constexpr float PI = 3.14159265358979323846f;
 constexpr float TAU = 6.28318530717958647692f;
-constexpr float DEG2RAD = PI / 180.0f;
-constexpr float RAD2DEG = 180.0f / PI;
 
 // --- float 2D vector (screen pixels, local offsets, ground-plane vectors) ---
 struct V2 {
@@ -46,11 +44,8 @@ inline V2& operator+=(V2& a, V2 b) { a.x += b.x; a.y += b.y; return a; }
 inline V2& operator-=(V2& a, V2 b) { a.x -= b.x; a.y -= b.y; return a; }
 inline V2& operator*=(V2& a, float s) { a.x *= s; a.y *= s; return a; }
 
-inline float dot(V2 a, V2 b) { return a.x * b.x + a.y * b.y; }
-inline float cross(V2 a, V2 b) { return a.x * b.y - a.y * b.x; }
 inline float lengthSq(V2 a) { return a.x * a.x + a.y * a.y; }
 inline float length(V2 a) { return std::sqrt(lengthSq(a)); }
-inline float distance(V2 a, V2 b) { return length(b - a); }
 inline V2 lerp(V2 a, V2 b, float t) { return {a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t}; }
 inline V2 normalized(V2 v, V2 fallback = {1.0f, 0.0f}) {
     const float len = length(v);
@@ -63,7 +58,6 @@ inline V2 rotate(V2 v, float radians) {
     const float s = std::sin(radians);
     return {v.x * c - v.y * s, v.x * s + v.y * c};
 }
-inline float angleOf(V2 v) { return std::atan2(v.y, v.x); }
 inline float angleDelta(float from, float to) {
     float d = std::fmod(to - from + PI, TAU);
     if (d < 0.0f) d += TAU;
@@ -101,35 +95,16 @@ inline D2 dperp(D2 v) { return {-v.z, v.x}; }
 inline float clampf(float v, float lo, float hi) { return std::max(lo, std::min(hi, v)); }
 inline float clamp01(float v) { return clampf(v, 0.0f, 1.0f); }
 inline float lerpf(float a, float b, float t) { return a + (b - a) * t; }
-inline float invLerp(float a, float b, float v) { return (v - a) / (b - a); }
-inline float remap(float v, float a, float b, float c, float d) {
-    return c + (d - c) * clamp01((v - a) / (b - a));
-}
 inline float smoothstep(float e0, float e1, float x) {
     const float t = clamp01((x - e0) / (e1 - e0));
     return t * t * (3.0f - 2.0f * t);
 }
-inline float smootherstep(float e0, float e1, float x) {
-    const float t = clamp01((x - e0) / (e1 - e0));
-    return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
-}
 
-inline float easeInQuad(float t) { t = clamp01(t); return t * t; }
-inline float easeOutQuad(float t) { t = clamp01(t); return 1.0f - (1.0f - t) * (1.0f - t); }
-inline float easeInOutQuad(float t) {
-    t = clamp01(t);
-    return t < 0.5f ? 2.0f * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 2.0f) * 0.5f;
-}
 inline float easeInCubic(float t) { t = clamp01(t); return t * t * t; }
 inline float easeOutCubic(float t) { t = clamp01(t); const float u = 1.0f - t; return 1.0f - u * u * u; }
 inline float easeInOutCubic(float t) {
     t = clamp01(t);
     return t < 0.5f ? 4.0f * t * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) * 0.5f;
-}
-inline float easeOutQuint(float t) { t = clamp01(t); return 1.0f - std::pow(1.0f - t, 5.0f); }
-inline float easeOutExpo(float t) {
-    t = clamp01(t);
-    return t >= 1.0f ? 1.0f : 1.0f - std::pow(2.0f, -10.0f * t);
 }
 inline float easeOutBack(float t, float overshoot = 1.70158f) {
     t = clamp01(t);
@@ -138,7 +113,6 @@ inline float easeOutBack(float t, float overshoot = 1.70158f) {
     return 1.0f + c3 * u * u * u + overshoot * u * u;
 }
 inline float easeInOutSine(float t) { t = clamp01(t); return -(std::cos(PI * t) - 1.0f) * 0.5f; }
-inline float pulse(float t) { return 0.5f + 0.5f * std::sin(t); }
 
 // Frame-rate independent exponential approach. Deterministic for a fixed dt.
 inline float damp(float current, float target, float rate, float dt) {
@@ -162,23 +136,6 @@ inline P bezier(const P& p0, const P& p1, const P& p2, const P& p3, S t, Mul mul
     const S b3 = t * t * t;
     return mul(p0, b0) + mul(p1, b1) + mul(p2, b2) + mul(p3, b3);
 }
-
-inline V2 cubicBezier(V2 p0, V2 p1, V2 p2, V2 p3, float t) {
-    return bezier(p0, p1, p2, p3, t, [](V2 p, float s) { return p * s; });
-}
-inline V2 cubicTangent(V2 p0, V2 p1, V2 p2, V2 p3, float t) {
-    const float u = 1.0f - t;
-    return (p1 - p0) * (3.0f * u * u) + (p2 - p1) * (6.0f * u * t) + (p3 - p2) * (3.0f * t * t);
-}
-
-struct Cubic {
-    V2 p0{};
-    V2 p1{};
-    V2 p2{};
-    V2 p3{};
-    V2 at(float t) const { return cubicBezier(p0, p1, p2, p3, t); }
-    V2 tangent(float t) const { return cubicTangent(p0, p1, p2, p3, t); }
-};
 
 inline D2 cubicBezierD(D2 p0, D2 p1, D2 p2, D2 p3, float t) {
     return bezier(p0, p1, p2, p3, t, [](D2 p, float s) { return p * static_cast<double>(s); });
@@ -279,8 +236,6 @@ inline float fbm2(float x, float y, int octaves, uint32_t seed = 1337U) {
     return sum / norm;
 }
 
-inline float angleDiff(float a, float b) { return angleDelta(a, b); }
-
 // A tiny deterministic integer RNG for chunk generation and drops.
 struct Rng {
     uint64_t state = 0x853c49e6748fea9bULL;
@@ -293,7 +248,6 @@ struct Rng {
     }
     float next() { return static_cast<float>(nextU32() & 0x00FFFFFFU) / 16777216.0f; }
     float range(float lo, float hi) { return lo + (hi - lo) * next(); }
-    int rangeI(int lo, int hi) { return lo + static_cast<int>(nextU32() % static_cast<uint32_t>(hi - lo + 1)); }
 };
 
 }  // namespace re

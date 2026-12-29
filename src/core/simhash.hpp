@@ -10,9 +10,9 @@
 //   * Replay / save verification: compare hash before and after.
 //   * Determinism regression: hash must not change when only rendering changes.
 
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
-#include <string>
 #include <type_traits>
 
 namespace re {
@@ -35,21 +35,6 @@ struct SimHasher {
         static_assert(std::is_trivially_copyable_v<T>,
                       "SimHasher::val requires a trivially copyable type");
         bytes(&v, sizeof(v));
-    }
-
-    // Hash a null-terminated string (length-prefixed so "ab" != "a" + "b").
-    void str(const std::string& s) {
-        val(static_cast<uint32_t>(s.size()));
-        bytes(s.data(), s.size());
-    }
-
-    // Hash a vector of trivially-copyable elements (length-prefixed).
-    template <typename T>
-    void vec(const std::vector<T>& v) {
-        static_assert(std::is_trivially_copyable_v<T>,
-                      "SimHasher::vec requires trivially copyable elements");
-        val(static_cast<uint32_t>(v.size()));
-        for (const T& e : v) val(e);
     }
 
     uint64_t finish() const { return h; }

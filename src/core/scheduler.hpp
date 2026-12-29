@@ -47,11 +47,6 @@ public:
         }
     }
 
-    size_t systemCount() const { return entries_.size(); }
-
-    // Iterate entries (useful for debugging / diagnostics).
-    const std::vector<SystemEntry>& entries() const { return entries_; }
-
 private:
     std::vector<SystemEntry> entries_;
 };

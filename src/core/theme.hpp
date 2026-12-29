@@ -9,7 +9,6 @@ namespace re::pal {
 
 // Ink & paper (UI)
 inline constexpr Color Ink        = {20, 26, 27, 255};
-inline constexpr Color InkSoft    = {29, 38, 39, 255};
 inline constexpr Color Panel      = {20, 30, 31, 226};
 inline constexpr Color PanelEdge  = {201, 163, 91, 120};
 inline constexpr Color Parchment  = {235, 226, 206, 255};
@@ -63,6 +62,5 @@ inline constexpr Color WaterDeep  = {46, 82, 92, 255};
 inline constexpr Color WaterMid   = {63, 101, 107, 255};
 inline constexpr Color WaterLight = {88, 124, 122, 255};
 inline constexpr Color Shadow     = {22, 28, 29, 76};
-inline constexpr Color ShadeSoft  = {22, 28, 29, 44};
 
 }  // namespace re::pal
