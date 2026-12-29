@@ -25,6 +25,7 @@ void setupWitnessSlice(Simulation& sim, WitnessCamera& cam, int sw, int sh) {
     sim.debugSpawnEnemyAt(0.0, 118.0, 1);
 
     const Player& pl0 = sim.debugPlayer();
+    cam.setWorld(&sim.debugWorld());
     cam.setViewport(std::max(1, sw), std::max(1, sh));
     cam.setGatesClosed(sim.debugGatesClosed());
     cam.reset({static_cast<float>(pl0.pos.x), kTerraceY, static_cast<float>(pl0.pos.z)}, 38.0f);
@@ -59,7 +60,9 @@ int runWitnessInteractive() {
         if (sw > 0 && sh > 0) cam.setViewport(sw, sh);
 
         const bool defeated = (sim.state() == ScreenState::Defeat);
-        if (defeated && (IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER))) {
+        const bool victory = (sim.state() == ScreenState::Victory);
+        const bool ended = defeated || victory;
+        if (ended && (IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER))) {
             setupWitnessSlice(sim, cam, sw, sh);
             accumulator = 0.0;
             continue;
@@ -100,7 +103,7 @@ int runWitnessInteractive() {
 
         int steps = 0;
         while (accumulator >= static_cast<double>(kStep) && steps < 5) {
-            if (!defeated) {
+            if (!ended) {
                 SimCommand cmd;
                 cmd.moveDir = worldMove;
                 cmd.moveMag = mag;
@@ -123,7 +126,7 @@ int runWitnessInteractive() {
             const Player& pl = sim.debugPlayer();
             const float groundY = sim.debugGroundHeight(pl.pos.x, pl.pos.z);
             const float stepMouseYaw = (steps == 0) ? mouseYawDelta : 0.0f;
-            const bool autoFollow = (!mouseLook && !mmbDrag && !defeated);
+            const bool autoFollow = (!mouseLook && !mmbDrag && !ended);
             const Vector3 moveVel{pl.vel.x, 0.0f, pl.vel.y};
             cam.update(kStep, {static_cast<float>(pl.pos.x), groundY, static_cast<float>(pl.pos.z)},
                        yawAxis, false, {0.0f, 0.0f, 0.0f}, stepMouseYaw, autoFollow, moveVel);
@@ -137,14 +140,15 @@ int runWitnessInteractive() {
         BeginDrawing();
         scene.render(cam, sim, worldTime, true);
         scene.renderMinimalHud(cam, sim, sw, sh, showTelemetry);
-        if (sim.state() == ScreenState::Defeat) {
+        if (sim.state() == ScreenState::Defeat || sim.state() == ScreenState::Victory) {
             DrawRectangle(0, 0, sw, sh, {12, 14, 16, 165});
-            const char* title = "DEFEATED";
-            const char* hint = "Press R or Enter to Rise";
+            const bool isWin = (sim.state() == ScreenState::Victory);
+            const char* title = isWin ? "APERTURE REFINED" : "DEFEATED";
+            const char* hint = isWin ? "Press R or Enter to Restart" : "Press R or Enter to Rise";
+            const Color tCol = isWin ? Color{198, 174, 122, 240} : Color{186, 68, 56, 240};
             const int tSize = 44;
             const int hSize = 18;
-            DrawText(title, sw / 2 - MeasureText(title, tSize) / 2, sh / 2 - 42, tSize,
-                     {186, 68, 56, 240});
+            DrawText(title, sw / 2 - MeasureText(title, tSize) / 2, sh / 2 - 42, tSize, tCol);
             DrawText(hint, sw / 2 - MeasureText(hint, hSize) / 2, sh / 2 + 16, hSize,
                      {216, 208, 192, 230});
         }

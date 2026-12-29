@@ -1,16 +1,19 @@
 #pragma once
 // Candidate A: Lightweight True 3D Proof Slice renderer for Intel UHD 620.
 //
-// Single GLSL 330 shader: cold overcast hemisphere lighting, 5 rationed warm
-// amber lantern lights, exponential distance + low-lying height mist, and
-// screen-space Bayer 4x4 dithered cutout for sight-corridor occlusion.
+// Dual GLSL 330 shaders (opaque Early-Z fast path + Bayer 4x4 cutout path):
+// cold overcast hemisphere lighting, 5 rationed warm amber lantern lights,
+// exponential distance + low-lying height mist.
 //
 // Reads Simulation state strictly as const references.
+
+#include <vector>
 
 #include "raylib.h"
 #include "sim/simulation.hpp"
 #include "witness/witness_camera.hpp"
 #include "witness/witness_rig.hpp"
+#include "world/world.hpp"
 
 namespace re::witness {
 
@@ -35,31 +38,71 @@ public:
     Color mistClearColor() const { return {26, 36, 42, 255}; }
 
 private:
+    void buildCompoundCache(const World& world);
     void drawBox(Vector3 bmin, Vector3 bmax, Color tint, float cutoutAlpha = 1.0f);
     void drawBoxCenter(Vector3 center, Vector3 size, Color tint, float cutoutAlpha = 1.0f,
                        float rotX = 0.0f, float rotY = 0.0f, float rotZ = 0.0f);
     void drawBoxMatrix(const Matrix& worldMat, Color tint, float cutoutAlpha = 1.0f);
     void drawCyl(float x, float z, float yMin, float yMax, float radius, Color tint,
                  float cutoutAlpha = 1.0f);
-    void drawEnvironment();
+    void drawEnvironment(const WitnessCamera& cam);
+    void drawNorthLandmark();
+    void drawCompoundProps(const WitnessCamera& cam);
     void drawSouthGateAndWalls(const WitnessCamera& cam);
     void drawProofHall(const WitnessCamera& cam);
     void drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime);
-    void drawRainStreaks(const WitnessCamera& cam, double worldTime);
+    void drawRainStreaks(const WitnessCamera& cam, const Simulation& sim, double worldTime);
+
+    struct CachedProp {
+        Prop prop{};
+        float baseY = 0.0f;
+    };
+    struct LampEntry {
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        float strength = 1.0f;
+    };
+
+    struct WitnessShader {
+        Shader shader{};
+        int locViewPos = -1;
+        int locCutoutAlpha = -1;
+        int locFlicker = -1;
+        int locFogDensity = -1;
+        int locFogColor = -1;
+        int locMistBaseY = -1;
+        int locLamps = -1;
+    };
+
+    struct CutoutDraw {
+        Vector3 pos{};
+        Vector3 size{};
+        float rotX = 0.0f;
+        float rotY = 0.0f;
+        float rotZ = 0.0f;
+        Color tint{};
+        float alpha = 1.0f;
+        Matrix mat{};
+        uint8_t kind = 0;  // 0 = boxCenter, 1 = boxMatrix, 2 = cyl
+    };
 
     bool ready_ = false;
-    Shader shader_{};
+    bool cacheBuilt_ = false;
+    bool lastLampsWereProofSlice_ = false;
+    bool cutoutLampsDirty_ = true;
+    float lastLampData_[20]{};
+    WitnessShader opaqueShader_{};
+    WitnessShader cutoutShader_{};
     Model unitCube_{};
     Model unitCyl_{};
     PlayerRigState playerRig_{};
     double lastWorldTime_ = 0.0;
     float lastCutoutAlpha_ = -1.0f;
 
-    int locViewPos_ = -1;
-    int locCutoutAlpha_ = -1;
-    int locFlicker_ = -1;
-    int locFogDensity_ = -1;
-    int locFogColor_ = -1;
+    std::vector<CachedProp> compoundProps_;
+    std::vector<LampEntry> compoundLanterns_;
+    std::vector<CutoutDraw> cutoutQueue_;
 };
 
 }  // namespace re::witness

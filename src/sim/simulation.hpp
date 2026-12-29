@@ -402,6 +402,7 @@ public:
     const std::vector<Villager>& debugVillagers() const { return villagers_; }
     int debugProofHallBuildingIdx() const;
     const std::vector<Projectile>& debugProjectiles() const { return projectiles_; }
+    const std::vector<Pickup>& debugPickups() const { return pickups_; }
     int debugDodges() const { return dodges_; }
     int debugCasts() const { return casts_; }
     float debugDayClock() const { return dayClock_; }

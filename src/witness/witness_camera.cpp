@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include "world/world.hpp"
+
 namespace re::witness {
 namespace {
 
@@ -335,8 +337,12 @@ void WitnessCamera::reset(Vector3 subjectFeetPos, float yawDeg) {
     metrics_.yawDeg = yawDeg_;
 }
 
+float WitnessCamera::groundAt(float x, float z) const {
+    return world_ ? world_->groundHeight(x, z) : kTerraceY;
+}
+
 bool WitnessCamera::pointInsideAnySolid(Vector3 p, float pad) const {
-    if (p.y < kTerraceY + pad) return true;
+    if (p.y < groundAt(p.x, p.z) + pad) return true;
     for (const SliceBox3D& b : boxes_) {
         if (!b.solid) continue;
         if (pointInBox(p, b.min, b.max, pad)) return true;
@@ -351,7 +357,8 @@ bool WitnessCamera::pointInsideAnySolid(Vector3 p, float pad) const {
 Vector3 WitnessCamera::resolveCollision(Vector3 desired, Vector3 anchor) const {
     Vector3 p = desired;
     // Keep camera strictly above subject head height (zero routine low-angle frames).
-    const float minAirY = std::max(kTerraceY + kWallClearance + 0.2f,
+    const float floorY = groundAt(desired.x, desired.z);
+    const float minAirY = std::max(floorY + kWallClearance + 0.2f,
                                    anchor.y - kSubjectPelvisY + kSubjectHeight + 0.55f);
     if (p.y < minAirY) p.y = minAirY;
 
@@ -383,7 +390,7 @@ Vector3 WitnessCamera::resolveCollision(Vector3 desired, Vector3 anchor) const {
         }
     }
     // Last-resort safe vertical offset directly above anchor.
-    return {anchor.x, std::max(minAirY, kTerraceY + kProofHall.ridgeH + 1.0f), anchor.z};
+    return {anchor.x, std::max(minAirY, floorY + kProofHall.ridgeH + 1.0f), anchor.z};
 }
 
 bool WitnessCamera::nearPlaneIntersectsSolid(int viewW, int viewH) const {
@@ -608,7 +615,7 @@ WitnessMetrics WitnessCamera::evaluateFramingAt(Vector3 subjectFeetPos, int view
     m.fovSnapped = std::fabs(cam_.fovy - prevFov_) > 1e-4f;
     m.insideSolid = pointInsideAnySolid(cam_.position, 0.0f);
     m.nearPlaneClip = nearPlaneIntersectsSolid(viewW, viewH);
-    m.outsideAirVolume = (cam_.position.y < kTerraceY + 0.05f);
+    m.outsideAirVolume = (cam_.position.y < groundAt(cam_.position.x, cam_.position.z) + 0.05f);
     m.finiteOk = isFiniteVec(cam_.position) && isFiniteVec(cam_.target);
     return m;
 }

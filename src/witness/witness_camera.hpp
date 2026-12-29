@@ -11,6 +11,10 @@
 #include "raylib.h"
 #include "world/proof_slice.hpp"
 
+namespace re {
+class World;
+}  // namespace re
+
 namespace re::witness {
 
 constexpr float kTerraceY = -8.0f;
@@ -79,6 +83,7 @@ public:
     WitnessCamera();
 
     void reset(Vector3 subjectFeetPos, float yawDeg = 38.0f);
+    void setWorld(const World* world) { world_ = world; }
     void setGatesClosed(bool closed);
     void setViewport(int width, int height);
 
@@ -107,6 +112,7 @@ public:
 
 private:
     void buildSliceRegistry();
+    float groundAt(float x, float z) const;
     bool pointInsideAnySolid(Vector3 p, float pad) const;
     Vector3 resolveCollision(Vector3 desired, Vector3 anchor) const;
     void updateOcclusion(float dt, Vector3 subjectFeetPos, bool hasNpc, Vector3 npcFeetPos);
@@ -122,6 +128,7 @@ private:
     int viewH_ = 720;
     bool initialized_ = false;
     bool gatesClosed_ = false;
+    const World* world_ = nullptr;
     float prevFov_ = kFovYDeg;
 
     std::vector<SliceBox3D> boxes_;
