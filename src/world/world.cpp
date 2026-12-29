@@ -445,17 +445,8 @@ TileInfo World::computeTile(int ix, int iz) const {
     return info;
 }
 
-bool World::isWater(double x, double z) const {
-    return elevationAt(x, z) < 0.395f;
-}
-
 bool World::isWalkable(double x, double z) const {
     return elevationAt(x, z) >= 0.435f;
-}
-
-TileType World::tileTypeAt(double x, double z) const {
-    const TileInfo info = computeTile(static_cast<int>(std::floor(x)), static_cast<int>(std::floor(z)));
-    return static_cast<TileType>(info.type);
 }
 
 void World::update(double camX, double camZ, double time) {

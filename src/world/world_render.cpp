@@ -996,27 +996,6 @@ void drawAltar(Painter& p, const IsoCamera& cam, const Prop& prop, float scale, 
 
 }  // namespace
 
-float propVisualHeight(const Prop& prop) {
-    switch (prop.kind) {
-        case PropKind::Altar: return 3.6f;
-        case PropKind::Hall: return prop.wallH + prop.roofH + 0.5f;
-        case PropKind::House: return prop.wallH + prop.roofH + 0.5f;
-        case PropKind::Tower: return 8.8f;
-        case PropKind::Ruin: return 3.0f;
-        case PropKind::Broadleaf: return 3.4f * prop.size;
-        case PropKind::Conifer: return 3.7f * prop.size;
-        case PropKind::Bamboo: return 4.0f * prop.size;
-        case PropKind::Rock: return 0.9f * prop.size;
-        case PropKind::Lantern: return 2.6f;
-        case PropKind::TrainingPost: return 1.6f;
-        case PropKind::Stall: return 2.1f;
-        case PropKind::Well: return 2.2f;
-        case PropKind::Wall: return 2.2f;
-        case PropKind::Gate: return 3.4f;
-    }
-    return 2.0f;
-}
-
 float propVisualRadius(const Prop& prop) {
     switch (prop.kind) {
         case PropKind::Altar: return 3.0f;

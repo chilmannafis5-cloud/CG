@@ -162,9 +162,7 @@ public:
     float elevationAt(double x, double z) const;
     float moistureAt(double x, double z) const;
     TileInfo computeTile(int ix, int iz) const;
-    bool isWater(double x, double z) const;
     bool isWalkable(double x, double z) const;
-    TileType tileTypeAt(double x, double z) const;
 
     static uint64_t chunkKey(int cx, int cz) {
         return (static_cast<uint64_t>(static_cast<uint32_t>(cx)) << 32) |
@@ -200,7 +198,6 @@ bool blockedCircle(const World& world, double x, double z, double extra);
 void drawWorldGround(Painter& p, const World& world, const IsoCamera& cam, double time);
 void drawWorldProp(Painter& p, const IsoCamera& cam, const Prop& prop, float age, double time,
                    float altarCharge = 0.0f);
-float propVisualHeight(const Prop& prop);
 float propVisualRadius(const Prop& prop);
 
 }  // namespace re
