@@ -743,6 +743,57 @@ int runSmoke() {
                      sim.debugCharacter().name == "Shen Yue",
                  "corrupted Snapshot checksum is rejected without mutating state");
 
+        // Clean reset before Phase 3.8 checks.
+        s.beginRun();
+    }
+
+    // --- Indoor Camera Pull-In & Enemy LOS / Doorway A* (Phase 3.8) ---------
+    {
+        // 1. Hound cannot see/aggro through the solid West stone wall of ProofHall.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-16.5, 98.0);
+        sim.debugSpawnEnemyAt(-20.5, 98.0, 1);  // 4.0 m away, solid stone wall between
+        s.idle(45);
+        const Enemy* wallHound = sim.debugLastEnemy();
+        ck.check(wallHound != nullptr && wallHound->state == EnemyState::Idle,
+                 "enemy does not aggro through solid stone wall");
+
+        // 2. Aggroed hound routes THROUGH the East doorway via A* when player breaks LOS.
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-11.0, 98.0);
+        sim.debugSpawnEnemyAt(-5.2, 98.0, 1);  // clear LOS through East doorway
+        s.idle(12);
+        const Enemy* chaseHound = sim.debugLastEnemy();
+        const bool aggroed = chaseHound != nullptr && chaseHound->state == EnemyState::Chase;
+        sim.debugTeleportPlayer(-10.5, 93.0);  // hide behind East-North jamb
+        bool enteredHall = false;
+        for (int i = 0; i < 180; ++i) {
+            s.idle(1);
+            const Enemy* h = sim.debugLastEnemy();
+            if (h != nullptr && h->pos.x < -7.4) enteredHall = true;
+        }
+        ck.check(aggroed && enteredHall,
+                 "aggroed enemy routes through ProofHall East doorway via A* (x=" +
+                     std::to_string(sim.debugLastEnemy() ? sim.debugLastEnemy()->pos.x : 0.0) +
+                     ")");
+
+        // 3. Indoor camera pulls inside ProofHall without clipping or wall transparency.
+        cam.setWorld(&sim.debugWorld());
+        cam.setViewport(1280, 720);
+        const Vector3 inFeet{-12.5f, sim.debugGroundHeight(-12.5, 98.0), 98.0f};
+        cam.reset(inFeet, 38.0f);
+        for (int i = 0; i < 30; ++i) cam.update(kStep, inFeet, 0.0f);
+        const Vector3 cp = cam.raylibCamera().position;
+        const WitnessMetrics im = cam.metrics();
+        const bool camInside = cp.x > -19.0f && cp.x < -7.0f && cp.z > 91.0f && cp.z < 105.0f;
+        ck.check(cam.isIndoor() && camInside && !im.insideSolid && !im.nearPlaneClip &&
+                     !im.isLowAngle && im.visibleRays >= 7,
+                 "indoor camera pulls inside ProofHall cleanly (x=" + std::to_string(cp.x) +
+                     " z=" + std::to_string(cp.z) + " vis=" + std::to_string(im.visibleRays) +
+                     "/9)");
+
         // Clean reset before Village checks.
         s.beginRun();
     }

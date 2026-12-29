@@ -55,6 +55,28 @@ bool moveWithSlide(const World& world, D2& pos, double dx, double dz, double ext
     return moved;
 }
 
+bool hasLineOfSight(const World& world, const NavGrid& nav, D2 a, D2 b) {
+    const double dx = b.x - a.x;
+    const double dz = b.z - a.z;
+    const double dist = std::hypot(dx, dz);
+    if (dist < 0.6) return true;
+    const double stepSize = (dist <= 2.2) ? 0.45 : 0.55;
+    const int steps = std::max(1, static_cast<int>(std::ceil(dist / stepSize)));
+    for (int i = 1; i < steps; ++i) {
+        const double t = static_cast<double>(i) / static_cast<double>(steps);
+        const double px = a.x + dx * t;
+        const double pz = a.z + dz * t;
+        if (dist <= 2.2) {
+            if (blockedCircle(world, px, pz, 0.14)) return false;
+        } else if (nav.contains(px, pz)) {
+            if (!nav.walkableAt(px, pz)) return false;
+        } else {
+            if (blockedCircle(world, px, pz, 0.14)) return false;
+        }
+    }
+    return true;
+}
+
 void configureEnemy(Enemy& e, uint8_t variant) {
     e.variant = variant;
     e.knock = {0.0f, 0.0f};
@@ -66,6 +88,9 @@ void configureEnemy(Enemy& e, uint8_t variant) {
     e.removed = false;
     e.alive = true;
     e.lastHitSerial = 0;
+    e.path.clear();
+    e.pathIdx = 0;
+    e.repathT = 0.0f;
     if (variant == 1) {
         e.hp = e.maxHp = 50.0f;
         e.radius = 0.62f;
@@ -1206,7 +1231,7 @@ void Simulation::updateEnemies(float dt) {
         switch (e.state) {
             case EnemyState::Idle: {
                 e.aggro = 0.0f;
-                if (dist < 9.5f) {
+                if (dist < 9.5f && hasLineOfSight(world_, nav_, e.pos, targetPos)) {
                     setState(EnemyState::Chase);
                     break;
                 }
@@ -1217,18 +1242,59 @@ void Simulation::updateEnemies(float dt) {
             }
             case EnemyState::Chase: {
                 e.aggro = 1.0f;
+                e.stateT += dt;
                 if (dist > 17.0f) {
+                    e.path.clear();
+                    e.pathIdx = 0;
                     setState(EnemyState::Idle);
                     break;
                 }
-                e.facing = dampAngle(e.facing, faceTarget, 10.0f, dt);
-                const float stopDist = e.attackRange * 0.86f;
-                if (dist > stopDist) {
-                    const float sp = e.speed * clamp01((dist - stopDist) / 0.8f + 0.35f);
-                    moveWithSlide(world_, e.pos, dir.x * static_cast<double>(sp * dt),
-                                  dir.z * static_cast<double>(sp * dt), e.radius * 0.8);
+                const bool los = hasLineOfSight(world_, nav_, e.pos, targetPos);
+                D2 moveDir = dir;
+                float moveFace = faceTarget;
+                bool hasSteer = true;
+                if (los) {
+                    e.stateT = 0.0f;
+                    e.path.clear();
+                    e.pathIdx = 0;
+                } else {
+                    e.repathT -= dt;
+                    const bool reachedEnd =
+                        !e.path.empty() && e.pathIdx >= static_cast<int>(e.path.size());
+                    if (e.repathT <= 0.0f || reachedEnd) {
+                        e.path = nav_.findPath(e.pos, targetPos, 2500);
+                        e.pathIdx = 0;
+                        e.repathT = e.path.empty() ? 1.20f : 0.40f;
+                    }
+                    if (e.path.empty() && e.stateT > 4.0f) {
+                        setState(EnemyState::Idle);
+                        break;
+                    }
+                    while (e.pathIdx < static_cast<int>(e.path.size()) &&
+                           ddist(e.pos, e.path[static_cast<size_t>(e.pathIdx)]) < 0.45) {
+                        ++e.pathIdx;
+                    }
+                    if (e.pathIdx < static_cast<int>(e.path.size())) {
+                        const D2 wp = e.path[static_cast<size_t>(e.pathIdx)];
+                        const D2 wto{wp.x - e.pos.x, wp.z - e.pos.z};
+                        const float wd = dlen(wto);
+                        if (wd > 1e-4f) {
+                            moveDir = {wto.x / wd, wto.z / wd};
+                            moveFace = std::atan2(wto.z, wto.x);
+                        }
+                    } else {
+                        hasSteer = false;
+                    }
                 }
-                if (dist <= e.attackRange) {
+                e.facing = dampAngle(e.facing, moveFace, 10.0f, dt);
+                const float stopDist = e.attackRange * 0.86f;
+                if (hasSteer && (!los || dist > stopDist)) {
+                    const float sp =
+                        los ? (e.speed * clamp01((dist - stopDist) / 0.8f + 0.35f)) : e.speed;
+                    moveWithSlide(world_, e.pos, moveDir.x * static_cast<double>(sp * dt),
+                                  moveDir.z * static_cast<double>(sp * dt), e.radius * 0.8);
+                }
+                if (dist <= e.attackRange && los) {
                     setState(EnemyState::Windup);
                     e.attackDir = faceTarget;
                 }
@@ -1250,7 +1316,7 @@ void Simulation::updateEnemies(float dt) {
                     const bool inCone = std::fabs(angleDelta(e.attackDir, pAng)) < 1.0f;
                     const bool wouldHit = (pd <= e.hitRange && inCone) || pd <= 1.15f;
                     bool parried = false;
-                    if (wouldHit) {
+                    if (wouldHit && hasLineOfSight(world_, nav_, e.pos, targetPos)) {
                         if (targetVillager != nullptr) {
                             hurtVillager(*targetVillager, e.damage);
                         } else if (pl.invuln > 0.0f) {

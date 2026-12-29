@@ -50,12 +50,13 @@ private:
     void drawBoxMatrix(const Matrix& worldMat, Color tint, float cutoutAlpha = 1.0f);
     void drawCyl(float x, float z, float yMin, float yMax, float radius, Color tint,
                  float cutoutAlpha = 1.0f);
-    void drawEnvironment(const WitnessCamera& cam);
+    void drawEnvironment(const WitnessCamera& cam, bool indoorCull);
     void drawNorthLandmark();
-    void drawCompoundProps(const WitnessCamera& cam);
+    void drawCompoundProps(const WitnessCamera& cam, bool indoorCull);
     void drawSouthGateAndWalls(const WitnessCamera& cam);
     void drawProofHall(const WitnessCamera& cam);
-    void drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime);
+    void drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime,
+                      bool indoorCull);
     void drawRainStreaks(const WitnessCamera& cam, const Simulation& sim, double worldTime);
 
     struct CachedProp {

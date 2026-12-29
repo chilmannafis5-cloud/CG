@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (**Phase 3 COMPLETE** — Phase 3.7 adds character identity & innate aptitude A/B/C/D, pooled dynamic `NavGrid` gate masks + off-mesh links, binary checksum `Snapshot`, and clean System UI `Segoe UI` typography; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (**Phase 3 COMPLETE + Phase 3.8 polish** — indoor camera pull-in with doorway glide & exterior GPU culling, plus enemy LOS & bounded pooled A* doorway pathfinding; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -21,6 +21,13 @@ A C++17 + raylib 6.2 real-time dark-xianxia cultivation game engine using
 > (such as the `waterfox` browser) may run alongside tests and can cause transient OS/iGPU
 > frame-time spikes on `1920x1080` (`Probe 7c`). Uncontended confirmation runs are tracked
 > separately and thresholds are never loosened.
+>
+> **Phase 4+ Performance Guideline (owner-confirmed 2026-12-30):** For upcoming Phase 4+
+> dark-xianxia visual upgrades on Intel UHD Graphics 620, **30–45 FPS** (`p95 <= 22–33 ms`)
+> is acceptable while internal simulation remains fixed 60 Hz. Locked Phase 2 Charter
+> thresholds and evidence in `docs/WITNESS_CHARTER.md` / `docs/evidence/` remain untouched;
+> any Phase 4+ visual probe target will be formally appended via Charter Amendment A-2
+> before Phase 4.1 measurements.
 
 - Location: `C:\Users\HP\Desktop\MANIM` (git repository, branch `recovery/roadmap`, tag
   `baseline-98-13` at `4d1ad1b`, one verified checkpoint commit per accepted phase/sub-phase;
@@ -50,12 +57,12 @@ Current verification status:
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`**, **`RAW_DRAWTEXT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **127 passed, 0 failed** (sim + identity/aptitude + dynamic NavGrid + Snapshot + forensics + DS2 + loadout/Rank + Lumberjack + Witness TPP) |
-| `build.bat capture` | **10 saved, 0 failed** (clean `Segoe UI` System UI typography visually verified) |
+| `reverend_engine.exe --smoke` | **130 passed, 0 failed** (sim + Phase 3.8 LOS/doorway A*/indoor camera + identity/aptitude + dynamic NavGrid + Snapshot + forensics + DS2 + loadout/Rank + Lumberjack + Witness TPP) |
+| `build.bat capture` | **10 saved, 0 failed** (`02_proof_hall_doorway.png` & `03_proof_hall_interior.png` visually verified; clean `Segoe UI` HUD, zero transparent walls, rain culled indoors) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `0c51ab46b2bb82b3`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.7) | **11 passed, 0 failed** (`720p p50=5.09/p95=7.54/max=11.72 ms`, `1080p p50=7.68/p95=10.68/max=24.19 ms`, `P8 max=10.93 ms`, `P10 drift=-1.4%`) |
-| `reverend_engine.exe --soak 3` (Phase 3.7) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xb1057ec760413104`**, 23 villagers, 56 buildings, **`40.0 s`** — 5.2× faster via pooled A*!) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `578b0e5f0c824b9e`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.8, `WATERFOX_PROCS=28`) | **11 passed, 0 failed** (`720p p50=8.95/p95=13.48/max=16.54 ms`, `1080p p50=11.19/p95=15.28/max=20.74 ms`, `P8 max=14.68 ms`, `P10 drift=9.2%`) |
+| `reverend_engine.exe --soak 3` (Phase 3.8, `WATERFOX_PROCS=28`) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xeaeb4e9294f9132f`**, 23 villagers, 56 buildings, `enemies 62`, `wounded 10`, **`143.2 s`**) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
@@ -99,7 +106,7 @@ src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smok
                             --capture <dir>, --soak [days], --probe-camera-independence,
                             --test-proof-slice, --witness-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 127-check deterministic sim + identity/NavGrid/Snapshot + forensics + DS2 + loadout + Lumberjack + Witness smoke
+src/verify/smoke.cpp        runSmoke: 130-check deterministic sim + Phase 3.8 LOS/doorway A*/indoor camera + identity/NavGrid/Snapshot + forensics + DS2 + loadout + Lumberjack + Witness smoke
 src/core/snapshot.hpp       deterministic binary SnapshotWriter/Reader with 64-bit checksum
 src/sim/cultivation.hpp     CharacterIdentity/Aptitude (A/B/C/D), classless LoadoutProfile & TierPerception
 src/sim/forensics.hpp       TraceLedger (Tamper scars), RumorNetwork & InvestigatorReport
@@ -310,17 +317,33 @@ Next, in the revised order:
      (`src/sim/forensics.hpp`, adapted from `Ve-eng` `forensics.hpp`). Verified
      `smoke 121/0`, `slice 11/0`, `probe-camind 7/0` (`7dfbb8916571e410`), `capture 10/0`,
      `soak 3 8/0` (`0xce4b129f1286e27f`), `probe-witness 11/0`.
-   - **3.7 (this commit — Phase 3 COMPLETE):** character identity + innate aptitude
+   - **3.7 (`821d9b3`):** character identity + innate aptitude
      A/B/C/D (`docs/DESIGN.md` §12, zero `"Fang Yuan"` placeholders in runtime code),
      pooled zero-alloc `NavGrid` A* with dynamic gate masks & off-mesh links (`soak 3`
      **207.3 s -> 40.0 s!**), binary checksum `Snapshot` (`src/core/snapshot.hpp`), and
      clean System UI (`Segoe UI`) typography across HUD & overlays (`RAW_DRAWTEXT_HITS=0`).
      Verified `smoke 127/0`, `slice 11/0`, `probe-camind 7/0` (`0c51ab46b2bb82b3`),
      `capture 10/0`, `soak 3 8/0` (`0xb1057ec760413104`, `40.0 s`), `probe-witness 11/0`.
+   - **3.8 (this commit — Phase 3.8 polish):** indoor camera pull-in (`12.0 -> 5.2 m` boom,
+     `4.80 -> 3.15 m` height) with physical ProofHall doorway glide and axis-separated
+     final collision clamp (no see-through exterior walls indoors), exterior GPU culling
+     when player and camera are enclosed inside `ProofHall` (skips landmark, distant ridges,
+     upper/mid terraces, perimeter walls, distant props/entities, and rain with zero scene
+     swap), and enemy line-of-sight (`NavGrid::contains()` O(1) lookup > 2.2 m + exact
+     `blockedCircle` <= 2.2 m) with bounded pooled A* doorway pursuit (`maxExpansions=2500`,
+     `1.20 s / 0.40 s` repath backoff, `4.0 s` empty-path Chase->Idle timeout, Windup LOS
+     gate). Verified under `WATERFOX_PROCS=28`: **0 warnings**, `DEAD_CODE_HITS=0`,
+     `BOUNDARY_AUDIT_HITS=0`, `smoke 130/0`, `slice 11/0`, `probe-camind 7/0`
+     (`578b0e5f0c824b9e`), `capture 10/0`, `soak 3 8/0` (`0xeaeb4e9294f9132f`, `143.2 s`),
+     `probe-witness 11/0` (`720p p95=13.48 ms / max=16.54 ms`,
+     `1080p p95=15.28 ms / max=20.74 ms`, `P8 max=14.68 ms`, `P10 drift=9.2%`).
    - **Phase 4 (next):** dark-xianxia visual & 3D world upgrade (adapted from `ENGGINE--` V.1:
      `4.1` `material_baker` + `mesh_builder` curved eaves/lanterns/bridges/pagoda over
      Dual-Shader Early-Z; `4.2` `equation_light` cones + ACES Post-FX; `4.3` 2-bone IK +
-     Verlet cloth rig & VFX; `4.4` `FlatBvh`/`PhysicsWorld`).
+     Verlet cloth rig & VFX; `4.4` `FlatBvh`/`PhysicsWorld`). Owner-confirmed Phase 4+
+     target: **30–45 FPS** (`p95 <= 22–33 ms`) acceptable on Intel UHD Graphics 620
+     (internal simulation stays fixed 60 Hz; Phase 2 Charter thresholds untouched; formalize
+     via Charter Amendment A-2 before Phase 4.1 measurements).
 4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands
@@ -334,8 +357,9 @@ cmd /c build.bat probe-witness
 cmd /c build.bat soak 15
 ```
 
-Expected: smoke `127/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
-(`0c51ab46b2bb82b3`), probe-witness `11/0`, soak 3 `8/0` (`0xb1057ec760413104`, ~40 s).
+Expected: smoke `130/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
+(`578b0e5f0c824b9e`), probe-witness `11/0`, soak 3 `8/0` (`0xeaeb4e9294f9132f`, ~143 s under
+heavy background load).
 
 ---
 

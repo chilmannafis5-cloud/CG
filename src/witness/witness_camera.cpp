@@ -474,11 +474,36 @@ void WitnessCamera::reset(Vector3 subjectFeetPos, float yawDeg) {
     desiredYawDeg_ = yawDeg;
     prevFov_ = kFovYDeg;
     cam_.fovy = kFovYDeg;
+    indoorMode_ = insideProofHallInterior(subjectFeetPos.x, subjectFeetPos.z, 0.0);
+    activeBoom_ = indoorMode_ ? 5.2f : boomDist_;
+    activeHeight_ = indoorMode_ ? 3.15f : camHeightOffset_;
     const float r = yawDeg_ * kDeg2Rad;
-    const Vector3 offset{std::sin(r) * boomDist_, camHeightOffset_, std::cos(r) * boomDist_};
+    const Vector3 offset{std::sin(r) * activeBoom_, activeHeight_, std::cos(r) * activeBoom_};
     const Vector3 anchor{subjectFeetPos.x, subjectFeetPos.y + kSubjectPelvisY, subjectFeetPos.z};
+    Vector3 rawDesired = vecAdd(subjectFeetPos, offset);
+    if (indoorMode_) {
+        const float maxCeilY = kTerraceY + kProofHall.ceilingH - 0.45f;
+        rawDesired.y = std::min(rawDesired.y, maxCeilY);
+        const Vector3 seg = vecSub(rawDesired, anchor);
+        const float segLen = vecLen(seg);
+        if (segLen > 0.2f) {
+            const Vector3 dir = vecScale(seg, 1.0f / segLen);
+            float bestT = segLen;
+            for (const SliceBox3D& b : boxes_) {
+                if (!b.solid || (b.isGateDoor && !gatesClosed_)) continue;
+                float tHit = 0.0f;
+                if (rayIntersectsAABB(anchor, dir, bestT, b.min, b.max, kWallClearance + 0.05f,
+                                      &tHit)) {
+                    bestT = std::min(bestT, tHit);
+                }
+            }
+            if (bestT < segLen) {
+                rawDesired = vecAdd(anchor, vecScale(dir, std::max(1.8f, bestT - 0.15f)));
+            }
+        }
+    }
     cam_.target = {subjectFeetPos.x, subjectFeetPos.y + targetHeightOffset_, subjectFeetPos.z};
-    cam_.position = resolveCollision(vecAdd(subjectFeetPos, offset), anchor);
+    cam_.position = resolveCollision(rawDesired, anchor);
     for (SliceBox3D& b : boxes_) {
         b.cuttingOut = false;
         b.dwellTimer = 0.0f;
@@ -859,14 +884,74 @@ void WitnessCamera::update(float dt, Vector3 subjectFeetPos, float manualYawAxis
     }
     const float actualYawSpeed = std::fabs(wrapDeg180(yawDeg_ - prevYaw)) / safeDt;
 
+    const bool subjectIndoors = insideProofHallInterior(subjectFeetPos.x, subjectFeetPos.z, -0.15);
+    indoorMode_ = subjectIndoors;
+    const float boomAlpha = 1.0f - std::exp(-5.5f * safeDt);
+    const float targetBoom = subjectIndoors ? 5.2f : boomDist_;
+    const float targetHeight = subjectIndoors ? 3.15f : camHeightOffset_;
+    activeBoom_ += (targetBoom - activeBoom_) * boomAlpha;
+    activeHeight_ += (targetHeight - activeHeight_) * boomAlpha;
+
     const float r = yawDeg_ * kDeg2Rad;
-    const Vector3 desiredOffset{std::sin(r) * boomDist_, camHeightOffset_, std::cos(r) * boomDist_};
+    const Vector3 desiredOffset{std::sin(r) * activeBoom_, activeHeight_, std::cos(r) * activeBoom_};
     const Vector3 anchor{subjectFeetPos.x, subjectFeetPos.y + kSubjectPelvisY, subjectFeetPos.z};
-    const Vector3 rawDesired = vecAdd(subjectFeetPos, desiredOffset);
-    const Vector3 resolvedPos = resolveCollision(rawDesired, anchor);
+    Vector3 rawDesired = vecAdd(subjectFeetPos, desiredOffset);
+    if (subjectIndoors) {
+        const float maxCeilY = kTerraceY + kProofHall.ceilingH - 0.45f;
+        const float minAirY = subjectFeetPos.y + kSubjectHeight + 0.55f;
+        rawDesired.y = std::clamp(rawDesired.y, minAirY, maxCeilY);
+        const Vector3 seg = vecSub(rawDesired, anchor);
+        const float segLen = vecLen(seg);
+        if (segLen > 0.2f) {
+            const Vector3 dir = vecScale(seg, 1.0f / segLen);
+            float bestT = segLen;
+            for (const SliceBox3D& b : boxes_) {
+                if (!b.solid || (b.isGateDoor && !gatesClosed_)) continue;
+                float tHit = 0.0f;
+                if (rayIntersectsAABB(anchor, dir, bestT, b.min, b.max, kWallClearance + 0.05f,
+                                      &tHit)) {
+                    bestT = std::min(bestT, tHit);
+                }
+            }
+            if (bestT < segLen) {
+                rawDesired = vecAdd(anchor, vecScale(dir, std::max(1.8f, bestT - 0.15f)));
+            }
+        }
+    }
+    const Vector3 prevPos = cam_.position;
+    const bool camIndoors = insideProofHallInterior(prevPos.x, prevPos.z, 0.05);
+    Vector3 resolvedPos = resolveCollision(rawDesired, anchor);
+
+    // Smooth doorway glide: when camera and subject are on opposite sides of the
+    // ProofHall wall, guide through the physical East doorway instead of clipping.
+    if (subjectIndoors != camIndoors) {
+        const Vector3 seg = vecSub(rawDesired, prevPos);
+        const float segLen = vecLen(seg);
+        bool blockedByHallWall = false;
+        if (segLen > 0.05f) {
+            const Vector3 dir = vecScale(seg, 1.0f / segLen);
+            const size_t wallCount = std::min<size_t>(6, boxes_.size());
+            for (size_t bi = 0; bi < wallCount; ++bi) {
+                const SliceBox3D& b = boxes_[bi];
+                if (!b.solid) continue;
+                float tHit = 0.0f;
+                if (rayIntersectsAABB(prevPos, dir, segLen, b.min, b.max, kWallClearance, &tHit)) {
+                    blockedByHallWall = true;
+                    break;
+                }
+            }
+        }
+        if (blockedByHallWall) {
+            const float doorY = kTerraceY + 2.40f;
+            if (std::fabs(prevPos.z - 98.0f) > 0.45f || prevPos.y > kTerraceY + 2.48f) {
+                resolvedPos = {camIndoors ? -7.95f : -6.45f, doorY, 98.0f};
+            } else {
+                resolvedPos = {subjectIndoors ? -8.10f : -6.30f, doorY, 98.0f};
+            }
+        }
+    }
 
     // Smooth critically damped follow with strict per-frame step clamp (< 0.15 m gate).
-    const Vector3 prevPos = cam_.position;
     const float followAlpha = 1.0f - std::exp(-9.0f * safeDt);
     Vector3 nextPos{
         prevPos.x + (resolvedPos.x - prevPos.x) * followAlpha,
@@ -880,11 +965,34 @@ void WitnessCamera::update(float dt, Vector3 subjectFeetPos, float manualYawAxis
     }
     // Final safety guarantee: never step into solid geometry.
     if (pointInsideAnySolid(nextPos, kWallClearance)) {
-        nextPos = resolveCollision(nextPos, anchor);
-        const Vector3 safeDelta = vecSub(nextPos, prevPos);
-        const float safeDist = vecLen(safeDelta);
-        if (safeDist > kMaxCamStepPerFrame) {
-            nextPos = vecAdd(prevPos, vecScale(safeDelta, kMaxCamStepPerFrame / safeDist));
+        const Vector3 fullDelta = vecSub(nextPos, prevPos);
+        auto tryAxis = [&](Vector3 cand) {
+            const Vector3 d = vecSub(cand, prevPos);
+            const float l = vecLen(d);
+            if (l > kMaxCamStepPerFrame) {
+                cand = vecAdd(prevPos, vecScale(d, kMaxCamStepPerFrame / l));
+            }
+            return cand;
+        };
+        const Vector3 candX = tryAxis({prevPos.x + fullDelta.x, prevPos.y, prevPos.z});
+        const Vector3 candY = tryAxis({prevPos.x, prevPos.y + fullDelta.y, prevPos.z});
+        const Vector3 candZ = tryAxis({prevPos.x, prevPos.y, prevPos.z + fullDelta.z});
+        if (!pointInsideAnySolid(candX, kWallClearance)) {
+            nextPos = candX;
+        } else if (!pointInsideAnySolid(candY, kWallClearance)) {
+            nextPos = candY;
+        } else if (!pointInsideAnySolid(candZ, kWallClearance)) {
+            nextPos = candZ;
+        } else {
+            nextPos = resolveCollision(nextPos, anchor);
+            const Vector3 safeDelta = vecSub(nextPos, prevPos);
+            const float safeDist = vecLen(safeDelta);
+            if (safeDist > kMaxCamStepPerFrame) {
+                nextPos = vecAdd(prevPos, vecScale(safeDelta, kMaxCamStepPerFrame / safeDist));
+            }
+        }
+        if (pointInsideAnySolid(nextPos, 0.0f)) {
+            nextPos = prevPos;
         }
     }
 

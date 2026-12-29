@@ -107,6 +107,7 @@ public:
     float propCutoutAlpha(uint32_t propSeed) const;
     float npcCutoutAlpha() const { return npcAlpha_; }
     bool gatesClosed() const { return gatesClosed_; }
+    bool isIndoor() const { return indoorMode_; }
     float yawDeg() const { return yawDeg_; }
 
     // Camera horizontal basis on XZ plane (for camera-relative WASD in interactive mode).
@@ -128,6 +129,9 @@ private:
     float boomDist_ = 12.0f;
     float camHeightOffset_ = 4.80f;  // clears South wall lip (4.20 + 0.25 = 4.45 m)
     float targetHeightOffset_ = 2.30f;
+    float activeBoom_ = 12.0f;
+    float activeHeight_ = 4.80f;
+    bool indoorMode_ = false;
     int viewW_ = 1280;
     int viewH_ = 720;
     bool initialized_ = false;

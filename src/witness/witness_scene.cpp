@@ -421,7 +421,7 @@ void WitnessScene::drawCyl(float x, float z, float yMin, float yMax, float radiu
     DrawModelEx(unitCyl_, {x, yMin, z}, {0.0f, 1.0f, 0.0f}, 0.0f, {radius, h, radius}, tint);
 }
 
-void WitnessScene::drawEnvironment(const WitnessCamera& cam) {
+void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
     const Camera3D& rc = cam.raylibCamera();
     const Vector3 tgt = rc.target;
     const Vector3 cp = rc.position;
@@ -454,7 +454,7 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam) {
     drawBox({-180.0f, y0 - 0.5f, 37.5f}, {180.0f, y0, 190.0f}, dampClay);
 
     // Mid terrace (y = 0.0), South cliff, South stairway, and crop plots (emerge north of Proof Slice).
-    if (tgt.z < 88.0f) {
+    if (!indoorCull && tgt.z < 88.0f) {
         drawBox({-152.0f, -0.5f, -37.5f}, {152.0f, 0.0f, 37.5f}, dampClayMid);
         drawBox({-152.0f, -8.0f, 37.1f}, {-7.0f, 0.1f, 38.3f}, cliffStone);
         drawBox({7.0f, -8.0f, 37.1f}, {152.0f, 0.1f, 38.3f}, cliffStone);
@@ -472,7 +472,7 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam) {
     }
 
     // Upper terrace (y = +8.0), North cliff, and North grand stairway.
-    if (tgt.z < 28.0f) {
+    if (!indoorCull && tgt.z < 28.0f) {
         drawBox({-152.0f, 7.5f, -160.0f}, {152.0f, 8.0f, -37.5f}, dampClayUpper);
         drawBox({-152.0f, 0.0f, -37.9f}, {-7.0f, 8.1f, -36.7f}, cliffStone);
         drawBox({7.0f, 0.0f, -37.9f}, {152.0f, 8.1f, -36.7f}, cliffStone);
@@ -505,57 +505,59 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam) {
     drawBox({-18.6f, y0 - 0.01f, 91.4f}, {-7.4f, y0 + 0.05f, 104.6f}, darkWoodFloor);
 
     // Merged North / West / East compound perimeter walls (distance-culled > 130 m).
-    auto drawWallSpan = [&](Vector3 bmin, Vector3 bmax, float plinthH) {
-        const float dx = std::max({0.0f, bmin.x - tgt.x, tgt.x - bmax.x});
-        const float dz = std::max({0.0f, bmin.z - tgt.z, tgt.z - bmax.z});
-        if (dx * dx + dz * dz > 130.0f * 130.0f) return;
-        drawBox(bmin, bmax, wallStone);
-        drawBox({bmin.x - 0.1f, bmin.y, bmin.z - 0.1f},
-                {bmax.x + 0.1f, bmin.y + plinthH, bmax.z + 0.1f}, wallPlinth);
-    };
-    const float hx = VILLAGE_HALF_X;
-    const float hz = VILLAGE_HALF_Z;
-    // North wall (Upper terrace y = +8.0), split around North Gate.
-    drawWallSpan({-hx, 8.0f, -hz - 0.4f}, {-4.2f, 12.2f, -hz + 0.4f}, 0.9f);
-    drawWallSpan({4.2f, 8.0f, -hz - 0.4f}, {hx, 12.2f, -hz + 0.4f}, 0.9f);
-    // West wall (Upper / Mid split for West Gate / Lower).
-    drawWallSpan({-hx - 0.4f, 8.0f, -hz}, {-hx + 0.4f, 12.2f, -37.5f}, 0.9f);
-    drawWallSpan({-hx - 0.4f, 0.0f, -37.5f}, {-hx + 0.4f, 4.2f, -4.2f}, 0.9f);
-    drawWallSpan({-hx - 0.4f, 0.0f, 4.2f}, {-hx + 0.4f, 4.2f, 37.5f}, 0.9f);
-    drawWallSpan({-hx - 0.4f, -8.0f, 37.5f}, {-hx + 0.4f, -3.8f, hz}, 0.9f);
-    // East wall (Upper / Mid split for East Gate / Lower).
-    drawWallSpan({hx - 0.4f, 8.0f, -hz}, {hx + 0.4f, 12.2f, -37.5f}, 0.9f);
-    drawWallSpan({hx - 0.4f, 0.0f, -37.5f}, {hx + 0.4f, 4.2f, -4.2f}, 0.9f);
-    drawWallSpan({hx - 0.4f, 0.0f, 4.2f}, {hx + 0.4f, 4.2f, 37.5f}, 0.9f);
-    drawWallSpan({hx - 0.4f, -8.0f, 37.5f}, {hx + 0.4f, -3.8f, hz}, 0.9f);
+    if (!indoorCull) {
+        auto drawWallSpan = [&](Vector3 bmin, Vector3 bmax, float plinthH) {
+            const float dx = std::max({0.0f, bmin.x - tgt.x, tgt.x - bmax.x});
+            const float dz = std::max({0.0f, bmin.z - tgt.z, tgt.z - bmax.z});
+            if (dx * dx + dz * dz > 130.0f * 130.0f) return;
+            drawBox(bmin, bmax, wallStone);
+            drawBox({bmin.x - 0.1f, bmin.y, bmin.z - 0.1f},
+                    {bmax.x + 0.1f, bmin.y + plinthH, bmax.z + 0.1f}, wallPlinth);
+        };
+        const float hx = VILLAGE_HALF_X;
+        const float hz = VILLAGE_HALF_Z;
+        // North wall (Upper terrace y = +8.0), split around North Gate.
+        drawWallSpan({-hx, 8.0f, -hz - 0.4f}, {-4.2f, 12.2f, -hz + 0.4f}, 0.9f);
+        drawWallSpan({4.2f, 8.0f, -hz - 0.4f}, {hx, 12.2f, -hz + 0.4f}, 0.9f);
+        // West wall (Upper / Mid split for West Gate / Lower).
+        drawWallSpan({-hx - 0.4f, 8.0f, -hz}, {-hx + 0.4f, 12.2f, -37.5f}, 0.9f);
+        drawWallSpan({-hx - 0.4f, 0.0f, -37.5f}, {-hx + 0.4f, 4.2f, -4.2f}, 0.9f);
+        drawWallSpan({-hx - 0.4f, 0.0f, 4.2f}, {-hx + 0.4f, 4.2f, 37.5f}, 0.9f);
+        drawWallSpan({-hx - 0.4f, -8.0f, 37.5f}, {-hx + 0.4f, -3.8f, hz}, 0.9f);
+        // East wall (Upper / Mid split for East Gate / Lower).
+        drawWallSpan({hx - 0.4f, 8.0f, -hz}, {hx + 0.4f, 12.2f, -37.5f}, 0.9f);
+        drawWallSpan({hx - 0.4f, 0.0f, -37.5f}, {hx + 0.4f, 4.2f, -4.2f}, 0.9f);
+        drawWallSpan({hx - 0.4f, 0.0f, 4.2f}, {hx + 0.4f, 4.2f, 37.5f}, 0.9f);
+        drawWallSpan({hx - 0.4f, -8.0f, 37.5f}, {hx + 0.4f, -3.8f, hz}, 0.9f);
 
-    // Oppressive distant mountain ridges strictly outside the walled compound.
-    struct Massif {
-        float x, z, w, h, d;
-        float shade;
-    };
-    const Massif mountains[] = {
-        {-185.0f,  -60.0f,  52.0f, 68.0f, 110.0f, 0.84f},
-        { 185.0f,  -55.0f,  52.0f, 64.0f, 110.0f, 0.82f},
-        {-180.0f,   95.0f,  44.0f, 52.0f, 110.0f, 0.80f},
-        { 180.0f,   95.0f,  44.0f, 48.0f, 110.0f, 0.78f},
-        { -95.0f, -205.0f, 120.0f, 76.0f,  44.0f, 0.76f},
-        {  95.0f, -205.0f, 120.0f, 72.0f,  44.0f, 0.74f},
-        { -60.0f,  165.0f,  96.0f, 42.0f,  34.0f, 0.76f},
-        {  60.0f,  165.0f,  96.0f, 40.0f,  34.0f, 0.74f},
-    };
-    for (const Massif& m : mountains) {
-        const float dx = m.x - tgt.x;
-        const float dz = m.z - tgt.z;
-        if (dx * dx + dz * dz > 220.0f * 220.0f) continue;
-        const float dot = (m.x - cp.x) * fwdX + (m.z - cp.z) * fwdZ;
-        if (dot < -45.0f) continue;
-        drawBoxCenter({m.x, y0 + m.h * 0.5f - 1.0f, m.z}, {m.w, m.h, m.d},
-                      mulShade(ridgeDark, m.shade));
+        // Oppressive distant mountain ridges strictly outside the walled compound.
+        struct Massif {
+            float x, z, w, h, d;
+            float shade;
+        };
+        const Massif mountains[] = {
+            {-185.0f,  -60.0f,  52.0f, 68.0f, 110.0f, 0.84f},
+            { 185.0f,  -55.0f,  52.0f, 64.0f, 110.0f, 0.82f},
+            {-180.0f,   95.0f,  44.0f, 52.0f, 110.0f, 0.80f},
+            { 180.0f,   95.0f,  44.0f, 48.0f, 110.0f, 0.78f},
+            { -95.0f, -205.0f, 120.0f, 76.0f,  44.0f, 0.76f},
+            {  95.0f, -205.0f, 120.0f, 72.0f,  44.0f, 0.74f},
+            { -60.0f,  165.0f,  96.0f, 42.0f,  34.0f, 0.76f},
+            {  60.0f,  165.0f,  96.0f, 40.0f,  34.0f, 0.74f},
+        };
+        for (const Massif& m : mountains) {
+            const float dx = m.x - tgt.x;
+            const float dz = m.z - tgt.z;
+            if (dx * dx + dz * dz > 220.0f * 220.0f) continue;
+            const float dot = (m.x - cp.x) * fwdX + (m.z - cp.z) * fwdZ;
+            if (dot < -45.0f) continue;
+            drawBoxCenter({m.x, y0 + m.h * 0.5f - 1.0f, m.z}, {m.w, m.h, m.d},
+                          mulShade(ridgeDark, m.shade));
+        }
+
+        // Colossal North world-spine monolith rising beyond the North wall (VISION.md §3).
+        if (tgt.z < 55.0f) drawNorthLandmark();
     }
-
-    // Colossal North world-spine monolith rising beyond the North wall (VISION.md §3).
-    if (tgt.z < 55.0f) drawNorthLandmark();
 
     // Small weathered roadside lanterns along the grand avenue (environmental warmth).
     const float lampPos[][2] = {{-4.6f, 104.0f}, {4.6f, 104.0f}, {-4.6f, 92.0f}, {4.6f, 92.0f}};
@@ -595,7 +597,7 @@ void WitnessScene::drawNorthLandmark() {
     drawBoxCenter({cx, baseY + 64.0f, cz + 8.3f}, {2.2f, 4.6f, 0.5f}, sanctuaryGlow);
 }
 
-void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
+void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) {
     const Camera3D& rc = cam.raylibCamera();
     const Vector3 tgt = rc.target;
     const Vector3 cpCam = rc.position;
@@ -633,6 +635,11 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam) {
         const Prop& p = cp.prop;
         const float px = static_cast<float>(p.x);
         const float pz = static_cast<float>(p.z);
+        if (indoorCull) {
+            const float dxDoor = px - (-7.0f);
+            const float dzDoor = pz - 98.0f;
+            if (dxDoor * dxDoor + dzDoor * dzDoor > 26.0f * 26.0f) continue;
+        }
 
         float maxD2 = 1764.0f;  // 42 m default (fog-matched)
         float backPad = 6.0f;
@@ -901,7 +908,8 @@ void WitnessScene::drawProofHall(const WitnessCamera& cam) {
     drawBoxCenter({-14.6f, y0 + 2.6f, 100.7f}, {0.32f, 0.40f, 0.32f}, lanternGlow);
 }
 
-void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime) {
+void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime,
+                                bool indoorCull) {
     const float dt = (lastWorldTime_ > 0.0 && worldTime >= lastWorldTime_)
                          ? std::clamp(static_cast<float>(worldTime - lastWorldTime_), 0.001f, 0.05f)
                          : (1.0f / 60.0f);
@@ -946,6 +954,11 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         if (!v.alive || v.inside) continue;
         const float vx = static_cast<float>(v.pos.x);
         const float vz = static_cast<float>(v.pos.z);
+        if (indoorCull) {
+            const float ddx = vx - (-7.0f);
+            const float ddz = vz - 98.0f;
+            if (ddx * ddx + ddz * ddz > 28.0f * 28.0f) continue;
+        }
         const float dx = vx - tgt.x;
         const float dz = vz - tgt.z;
         if (dx * dx + dz * dz > 52.0f * 52.0f || !inFrontXZ(vx, vz)) continue;
@@ -963,6 +976,11 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         if (!e.alive && e.deathT > 1.8f) continue;
         const float ex = static_cast<float>(e.pos.x);
         const float ez = static_cast<float>(e.pos.z);
+        if (indoorCull) {
+            const float ddx = ex - (-7.0f);
+            const float ddz = ez - 98.0f;
+            if (ddx * ddx + ddz * ddz > 28.0f * 28.0f) continue;
+        }
         const float dx = ex - tgt.x;
         const float dz = ez - tgt.z;
         if (dx * dx + dz * dz > 58.0f * 58.0f || !inFrontXZ(ex, ez)) continue;
@@ -975,6 +993,11 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         if (pk.collected) continue;
         const float px = static_cast<float>(pk.pos.x);
         const float pz = static_cast<float>(pk.pos.z);
+        if (indoorCull) {
+            const float ddx = px - (-7.0f);
+            const float ddz = pz - 98.0f;
+            if (ddx * ddx + ddz * ddz > 28.0f * 28.0f) continue;
+        }
         const float dx = px - tgt.x;
         const float dz = pz - tgt.z;
         if (dx * dx + dz * dz > 42.0f * 42.0f || !inFrontXZ(px, pz)) continue;
@@ -1105,15 +1128,20 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
     unitCube_.materials[0].shader = opaqueShader_.shader;
     unitCyl_.materials[0].shader = opaqueShader_.shader;
 
+    const Player& pl = sim.debugPlayer();
+    const bool indoorCull = insideProofHallInterior(pl.pos.x, pl.pos.z, 0.0) &&
+                            insideProofHallInterior(rc.position.x, rc.position.z, -0.3) &&
+                            rc.position.y < (kTerraceY + kProofHall.ceilingH);
+
     ClearBackground(mistClearColor());
     rlSetClipPlanes(kNearPlane, kFarPlane);
     BeginMode3D(rc);
     // Pass 1: all opaque draws in one uninterrupted Early-Z pass (front-to-back).
-    drawEntities(cam, sim, worldTime);
+    drawEntities(cam, sim, worldTime, indoorCull);
     drawProofHall(cam);
     drawSouthGateAndWalls(cam);
-    drawCompoundProps(cam);
-    drawEnvironment(cam);
+    drawCompoundProps(cam, indoorCull);
+    drawEnvironment(cam, indoorCull);
 
     // Pass 2: deferred cutout draws in one uninterrupted shader pass (zero ping-ponging).
     if (!cutoutQueue_.empty()) {
@@ -1154,7 +1182,7 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
         unitCyl_.materials[0].shader = opaqueShader_.shader;
     }
 
-    if (drawRain) drawRainStreaks(cam, sim, worldTime);
+    if (drawRain && !indoorCull) drawRainStreaks(cam, sim, worldTime);
     EndMode3D();
 }
 

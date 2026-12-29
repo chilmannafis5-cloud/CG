@@ -97,6 +97,13 @@ public:
     int width() const { return w_; }
     int height() const { return h_; }
 
+    bool contains(double x, double z) const {
+        if (!ready()) return false;
+        const int cx = cellX(x);
+        const int cz = cellZ(z);
+        return cx >= 0 && cx < w_ && cz >= 0 && cz < h_;
+    }
+
     bool walkableCell(int cx, int cz) const {
         if (cx < 0 || cz < 0 || cx >= w_ || cz >= h_) return false;
         const size_t i = index(cx, cz);
@@ -120,7 +127,7 @@ public:
 
     // Pooled generation-stamped Grid A* (8 neighbours, no corner cutting,
     // plus off-mesh link relaxation). Zero heap allocations per query after warmup.
-    std::vector<D2> findPath(D2 from, D2 to) const {
+    std::vector<D2> findPath(D2 from, D2 to, int maxExpansions = 0) const {
         std::vector<D2> out;
         if (!ready()) return out;
         int sx = cellX(from.x), sz = cellZ(from.z);
@@ -165,7 +172,9 @@ public:
         };
 
         bool found = false;
+        int expansions = 0;
         while (!heap_.empty()) {
+            if (maxExpansions > 0 && ++expansions > maxExpansions) break;
             const HeapItem cur = popHeap();
             const size_t ci = static_cast<size_t>(cur.cell);
             if (closedGen_[ci] == gen) continue;

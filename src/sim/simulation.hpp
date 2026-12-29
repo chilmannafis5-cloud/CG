@@ -193,6 +193,9 @@ struct Enemy {
     bool alive = true;
     bool removed = false;
     bool tide = false;  // spawned by the wolf tide (retreats at dawn)
+    std::vector<D2> path;
+    int pathIdx = 0;
+    float repathT = 0.0f;
 };
 
 struct Pickup {
