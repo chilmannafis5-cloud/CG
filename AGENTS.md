@@ -18,3 +18,19 @@
 - Stage only explicit file paths. Never run `git add -A` or `git add .`.
 - Never stage generated `build/` outputs or anything under `OLD-PROJECT/`.
 - Run `git diff --cached --check` before committing.
+
+## Engineering Discipline & Honesty Gate (Mandatory)
+
+- **Atomic small slices:** Break every feature or refactor into small, isolated steps
+  (`one verified slice = one commit`) with clear scope and measurable acceptance criteria.
+  Do not bundle unrelated architectural changes together.
+- **Resonance & zero dead code:** New code must integrate cleanly with existing code through
+  a single source of truth (never duplicating collision, navigation, or simulation state).
+  Whenever a new system replaces a legacy path (e.g., True 3D Witness replacing legacy
+  2.5D), explicitly schedule and execute clean retirement of the superseded path — never
+  leave permanent dead code or silent dual-path debt.
+- **Strict honesty — repeat until pass:** Never fabricate, inflate, or soften results. If
+  any test, probe, performance gate, or boundary audit fails, report `FAIL` verbatim, fix
+  the root cause, and re-verify until it genuinely passes without loosening thresholds.
+  Never claim a build is warning-free while compiler warnings remain. Never claim outdated
+  docs or partial features are complete.

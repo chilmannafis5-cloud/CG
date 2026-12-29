@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-29 (Phase 2.4 complete — Candidate A True 3D Witness GO).
+Last updated: 2026-12-29 (Phase 3.1 complete — interactive Witness camera & articulated 3D rigs; Phase 3.2 vision & governance truth-pass).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -9,28 +9,33 @@ how it fits together, what was decided, what is verified, and what to do next.
 
 ## 1. What this is
 
-A C++17 real-time 2.5D game engine + prototype game, "Manim-smooth" vector graphics with an
-isometric infinite procedural world. Theme: *Reverend Insanity* (蛊真人), working title
-**Reverend Engine**, executable `reverend_engine.exe`.
+A C++17 + raylib 6.2 real-time dark-xianxia cultivation game engine transitioning from the
+frozen legacy 2.5D isometric prototype to **Candidate A (True 3D Witness)**. Working title
+**Reverend Engine**, executable `reverend_engine.exe`. Long-term design north star:
+`docs/VISION.md` (*The World Does Not Look Back*). Mandatory engineering/git/honesty rules:
+`AGENTS.md`.
 
 - Location: `C:\Users\HP\Desktop\MANIM` (git repository, branch `recovery/roadmap`, tag
-  `baseline-98-13` at `a037273`, one verified checkpoint commit per accepted phase/sub-phase;
+  `baseline-98-13` at `4d1ad1b`, one verified checkpoint commit per accepted phase/sub-phase;
   never stage `build/` or `OLD-PROJECT/`).
 - Toolchain: MSYS2 ucrt64 at `C:\msys64` - GCC 16.2.0, CMake 4.5.2, Ninja 1.13.2, raylib 6.2.
-- Build flags: C++17, `-Wall -Wextra -Wpedantic`. The build is clean, with known
-  pre-existing compiler warnings in `src/core/batch.cpp::arc()` (unused d0/d1) and
-  `src/game/game.cpp::beginRun()` (unused dt).
+- Build flags: C++17, `-Wall -Wextra -Wpedantic`. The build is **not** warning-free: one
+  known pre-existing compiler warning remains in `src/core/batch.cpp::arc()` (unused
+  `d0`/`d1`). The former `src/game/game.cpp::beginRun()` warning was eliminated in Phase
+  2.0a.
 - Windows PowerShell is the shell. Use `cmd /c build.bat ...`.
 
 ## 2. Quick start
 
 ```bat
-cmd /c build.bat            :: configure + build
-cmd /c build.bat run        :: launch the game
-cmd /c build.bat smoke      :: headless deterministic test
-cmd /c build.bat capture    :: screenshots -> build\captures
-cmd /c build.bat soak [N]   :: 1-60 day soak (default 15)
-cmd /c build.bat clean      :: nuke build\ and rebuild
+cmd /c build.bat               :: configure + build
+cmd /c build.bat run           :: launch the legacy 2.5D full-compound game
+cmd /c build.bat witness       :: launch the True 3D Witness Proof Slice
+cmd /c build.bat smoke         :: headless deterministic test
+cmd /c build.bat capture       :: legacy 2.5D screenshots -> build\captures
+cmd /c build.bat probe-witness :: Candidate A 3D Witness probes (1-8 & 10)
+cmd /c build.bat soak [N]      :: 1-60 day soak (default 15)
+cmd /c build.bat clean         :: nuke build\ and rebuild
 ```
 
 Current verification status:
@@ -40,10 +45,11 @@ Current verification status:
 | Build | clean, **0 new warnings** (only pre-existing `batch.cpp::arc()` warning) |
 | Boundary audit | **`BOUNDARY_AUDIT_HITS=0`** (`src/sim/*`, `world.hpp`, `world.cpp`, `proof_slice.hpp`) |
 | `reverend_engine.exe --smoke` | **98 passed, 0 failed** |
-| `build.bat capture` | **13 saved, 0 failed** |
+| `build.bat capture` | **13 saved, 0 failed** (legacy 2.5D) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
 | `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `44b47371684c6494`) |
-| `reverend_engine.exe --probe-witness` | **11 passed, 0 failed** (Run B; `720p p95=8.85 ms`, `1080p p95=12.25 ms / max=23.03 ms`) |
+| `reverend_engine.exe --probe-witness` (Phase 2.4 frozen baseline) | **11 passed, 0 failed** (Run B; `720p p95=8.85 ms`, `1080p p95=12.25 ms / max=23.03 ms`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.1 `3edf2e9`) | **11 passed, 0 failed** (`720p p95=8.58 ms`, `1080p p95=12.51 ms / max=26.88 ms`, Probe 10 `drift=6.6%`) |
 | `reverend_engine.exe --soak 15` | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
@@ -66,18 +72,21 @@ use it to specify exact coordinates for new content.
 
 ## 4. Architecture
 
-The Game is organized as a 4-TU prototype (existing prototype organization; the Witness Charter
-is not implemented yet). The current split:
+The codebase is separated by a compile-time enforced simulation/presentation boundary
+(`BOUNDARY_AUDIT_HITS=0`):
 
-- `src/game/game.cpp` - core loop, player, enemies, pickups, projectiles, state machine
-- `src/game/game_village.cpp` - village simulation, clock/schedules, villagers, resources,
-  security, village tuning constants
-- `src/game/game_render.cpp` - world/character/battlefield presentation, `renderWorld()`,
-  `Game::render()`
-- `src/game/game_ui.cpp` - fonts/text helpers, HUD, minimap, altar marker, title/help/pause/end
-  overlays
-
-`src/world/world_render.cpp` was not split and is frozen prototype presentation for now.
+- **Simulation (`src/sim/`):** standalone `Simulation` (`simulation.hpp/.cpp`) and village
+  simulation (`sim_village.cpp`) — zero camera, viewport, UI, or renderer dependencies.
+- **True 3D Witness presentation (`src/witness/`):** `witness_camera.hpp/.cpp` (perspective
+  Witness follow camera + 9-ray cutout occlusion), `witness_scene.hpp/.cpp` (single GLSL 330
+  shader, mist/rain, Proof Slice architecture), `witness_rig.hpp/.cpp` (hierarchical
+  articulated 3D player/villager/hound rigs), and `witness_mode.hpp/.cpp` (interactive
+  `--witness-slice` loop).
+- **Transitional legacy 2.5D presentation (`src/game/`, `src/core/`, `src/world/`):**
+  `game.hpp/.cpp` (shell wrapping `Simulation` + input adapter + RTS render cache),
+  `game_render.cpp`, `game_ui.cpp`, `world_render.cpp` (intentionally frozen until
+  full-compound 3D migration retires it cleanly), `batch.cpp`, and `camera.hpp`
+  (`IsoCamera`).
 
 ```
 src/main.cpp                window setup, fixed-step loop (60 Hz, max 5 steps), input
@@ -86,7 +95,7 @@ src/main.cpp                window setup, fixed-step loop (60 Hz, max 5 steps), 
                             --probe-witness --help
 src/verify/harness.hpp/.cpp shared harness: Script, Checker, renderSmokeFrame, kStep
 src/verify/smoke.cpp        runSmoke: 98-check deterministic verification
-src/verify/capture.cpp      saveScreenshot, runCapture: 13 named screenshots
+src/verify/capture.cpp      saveScreenshot, runCapture: 13 named legacy 2.5D screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks
 src/verify/probe_camind.cpp runProbeCameraIndependence: Phase 2 Probe 9 (25k steps)
 src/verify/slice_test.cpp   runProofSliceTest: Phase 2.1 ProofHall standalone self-test
@@ -95,6 +104,7 @@ src/sim/simulation.hpp/.cpp standalone camera-independent Simulation + SimComman
 src/sim/sim_village.cpp     village simulation, clock/schedules, villagers, resources, security
 src/witness/witness_camera.hpp/.cpp Candidate A True 3D Witness camera + 9-ray cutout occlusion
 src/witness/witness_scene.hpp/.cpp  lightweight GLSL 330 3D Proof Slice renderer + rain/mist
+src/witness/witness_rig.hpp/.cpp    hierarchical articulated 3D character/villager/hound rigs
 src/witness/witness_mode.hpp/.cpp   interactive --witness-slice entry point
 src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier helpers
 src/core/theme.hpp          palette `re::pal` ("Vector Manim": ink, parchment, gold,
@@ -164,8 +174,8 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
     destination from its occupation + the phase. The clock and all npc choices are
     deterministic, so the smoke test can assert behaviour (night -> home, day -> trades).
 
-## 6. Simulation tuning (player/enemy tuning in `game.cpp`; village tuning in
-`game_village.cpp`; shared constants in `game.hpp`)
+## 6. Simulation tuning (player/enemy tuning in `simulation.cpp`; village tuning in
+`sim_village.cpp`; shared constants in `simulation.hpp`)
 
 | Thing | Value |
 |---|---|
@@ -184,9 +194,9 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
 | Village | walled compound 300 x 225 m (half extents 150 x 112.5); Spirit Gu Altar at (15.5, -7.0); spawn at (-0.6, 2.6); market square at x -21..-11, z 9..16 with 6 stalls + well; merchant at (-19.2, 11.2) |
 | Population | 21 wandering villagers (5 roles) + 1 merchant, spawned per run |
 
-Player/enemy tuning lives in `game.cpp`; village tuning (granary, well, keeper, academy, guard
-wages, villager HP, guard stats) lives in `game_village.cpp`; shared constants such as
-`TREASURY_STONE_CAP` live in `game.hpp`.
+Player/enemy tuning lives in `src/sim/simulation.cpp`; village tuning (granary, well,
+keeper, academy, guard wages, villager HP, guard stats) lives in `src/sim/sim_village.cpp`;
+shared constants such as `TREASURY_STONE_CAP` live in `src/sim/simulation.hpp`.
 
 ## 7. World & canon notes
 
@@ -213,9 +223,17 @@ wages, villager HP, guard stats) lives in `game_village.cpp`; shared constants s
 - No save/load, no settings menu, no gamepad support.
 - One gameplay loop only ("Refine the Aperture"); the world outside the village is
   wilderness without quests.
-- The village is a first simulation slice, not a completed village: buildings have no
-  interiors (villagers "enter" homes by disappearing at night), there is no general economy
-  yet, and villagers only speak state-derived dialogue lines.
+- **Temporary dual-renderer debt:** Legacy 2.5D (`src/game/game_render.cpp`,
+  `src/world/world_render.cpp`, `src/core/batch.cpp`, `IsoCamera`) still serves full-compound
+  `build.bat run` and `--capture`, while Candidate A True 3D Witness currently serves only
+  the Proof Slice (`--witness-slice`, `--probe-witness`). Per Grand Plan v2 Stage 3
+  Decision and `AGENTS.md`, legacy 2.5D must be retired cleanly once full-compound 3D
+  migration completes — do not keep permanent dual-renderer debt.
+- The village is a first simulation slice, not a completed village: `ProofHall`
+  (lower-terrace Tavern seed 715) is the sole building with a physical continuous interior
+  so far; other buildings still have no interiors (villagers "enter" them by disappearing
+  at night), there is no general economy yet, and villagers only speak state-derived
+  dialogue lines.
 - The stone cycle has no general player control loop (the player cannot draw from the
   treasury); the player can donate 1 Primeval Stone at the clan pavilion with `E` when
   nearby and the treasury is not full, but still cannot draw from it.
@@ -249,26 +267,33 @@ threaten villagers, paid guards defend, walled perimeter with four gates), emerg
 
 Next, in the revised order:
 1. **Phase 2 COMPLETE — Formal `GO` (Candidate A: True 3D Witness)**:
-   - 2.0a (`cfb09b6`): compile-time `Simulation` / presentation split.
-   - 2.0b (`05ea6f4`): Probe 9 Camera Independence (`7/0`, `0` diffs across 25,000 steps).
-   - 2.1 (`34bcb1b`): `ProofHall` single-source spec, collision, NavGrid, Dusk NPC interior
+   - 2.0a (`d631fef`): compile-time `Simulation` / presentation split.
+   - 2.0b (`255b25f`): Probe 9 Camera Independence (`7/0`, `0` diffs across 25,000 steps).
+   - 2.1 (`5a1ea95`): `ProofHall` single-source spec, collision, NavGrid, Dusk NPC interior
      rule (fixed `v.target = goalPoint`), standalone slice test (`11/0`).
-   - 2.2 + 2.3 (`1fb292a`): Candidate A True 3D Witness Proof Slice (`--witness-slice`)
+   - 2.2 + 2.3 (`f61f566`): Candidate A True 3D Witness Proof Slice (`--witness-slice`)
      and Probes 1–8 & 10 (`11/0` Run B on Intel UHD 620).
-   - 2.4: refreshed 15-day soak (`8/0`, `0x3f2d80fa3cb1f746`), human review notes, and
-     formal `GO` recorded in `docs/evidence/PHASE2_EVIDENCE.md`.
-2. **Next — Phase 3 (post-Go, strictly C++17 + raylib)**:
-   - Interactive Witness camera polish from human review (mouse-orbit / gentle heading
-     auto-follow within `< 20 deg/s`, lift camera clearance above South wall lip,
-     Defeat/Respawn flow in `--witness-slice`).
-   - Procedural 3D articulated character rig + pose damping & architecture/material
-     detail upgrade (keeping Intel UHD 620 60 FPS headroom).
-   - Grounded Dark Souls 2 combat movement feel (`InputBuffer 0.25 s`, pivot arc,
-     two-phase dodge roll, lock-on).
-   - Post-Go simulation & content backlog per `docs/DESIGN.md` §10 & §12 (character
-     creation + innate aptitude, full-settlement interiors, woodcutter/supply causal
-     loops, equipment/aperture/Gu systems, investigation/trace mechanics).
-3. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
+   - 2.4 (`66ddf21`): refreshed 15-day soak (`8/0`, `0x3f2d80fa3cb1f746`), human review notes,
+     and formal `GO` recorded in `docs/evidence/PHASE2_EVIDENCE.md`.
+2. **Phase 3.1 COMPLETE (`3edf2e9`)**:
+   - Interactive Witness camera polish (`Tab` mouse-look, `MMB` drag orbit, South wall
+     clearance lift `4.45 -> 4.80 m`, Defeat/Respawn flow), hierarchical articulated 3D
+     character/villager/hound rigs (`src/witness/witness_rig.{hpp,cpp}`), 3D Moonlight Gu
+     crescents, and GLSL 330/uniform optimizations (`probe-witness 11/0`, `720p p95=8.58 ms`,
+     `1080p p95=12.51 ms / max=26.88 ms`, Probe 10 `drift=6.6%`).
+3. **Next — Phase 3 (post-Go, strictly C++17 + raylib, atomic verified slices)**:
+   - **3.2 (this pass):** commit `docs/VISION.md`, codify engineering/zero-dead-code/honesty
+     rules in `AGENTS.md`, and truth-pass `HANDOVER.md`.
+   - **3.3:** expand True 3D Witness renderer to the full compound + horizon world-spine
+     landmark + geometry-triggered low-angle beat system, then **cleanly retire legacy 2.5D
+     renderer** (eliminate dual-renderer debt).
+   - **3.4:** validate **one full causal chain** (e.g., lumberjack -> timber/repair ->
+     monster wave consequence) in `Simulation` with deterministic verification.
+   - **3.5+:** grounded DS2 combat/movement feel (`InputBuffer 0.25 s`, pivot arc, two-phase
+     dodge roll, lock-on), classless equipment/Gu/apparatus capacity, qualitative Rank 1–5
+     perception gulf, investigation/tracking Gu, and character creation + innate aptitude
+     (`docs/VISION.md`, `docs/DESIGN.md §10 & §12`).
+4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands
 
