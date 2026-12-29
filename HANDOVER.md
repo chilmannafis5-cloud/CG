@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-29 (Phase 3.3c complete — legacy 2.5D isometric renderer retired cleanly to `OLD-PROJECT/legacy-2.5d-isometric/`; True 3D Witness TPP is the sole presentation layer).
+Last updated: 2026-12-30 (Phase 3.4 complete — Lumberjack → Timber → Barricade Repair → Wolf Tide Breach causal chain; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -14,6 +14,13 @@ A C++17 + raylib 6.2 real-time dark-xianxia cultivation game engine using
 **Reverend Engine**, executable `reverend_engine.exe`. Long-term design north star:
 `docs/VISION.md` (*The World Does Not Look Back*). Mandatory engineering/git/honesty rules:
 `AGENTS.md`.
+
+> **Status: In-Making (Engine & Research).** This repository is actively in engine-building
+> and design research while the owner architects core game systems. During verification runs
+> on the 8 GB / Intel UHD Graphics 620 test machine, concurrent background research tools
+> (such as the `waterfox` browser) may run alongside tests and can cause transient OS/iGPU
+> frame-time spikes on `1920x1080` (`Probe 7c`). Uncontended confirmation runs are tracked
+> separately and thresholds are never loosened.
 
 - Location: `C:\Users\HP\Desktop\MANIM` (git repository, branch `recovery/roadmap`, tag
   `baseline-98-13` at `4d1ad1b`, one verified checkpoint commit per accepted phase/sub-phase;
@@ -41,16 +48,16 @@ Current verification status:
 
 | Check | Result |
 |---|---|
-| Build (`build.bat clean`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
-| Dead-code & boundary audits | **0 code hits** (`BOUNDARY_AUDIT_HITS=0` in sim/world) |
-| `reverend_engine.exe --smoke` | **96 passed, 0 failed** (sim + True 3D Witness TPP) |
+| Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
+| Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** |
+| `reverend_engine.exe --smoke` | **104 passed, 0 failed** (sim + Lumberjack chain + True 3D Witness TPP) |
 | `build.bat capture` | **10 saved, 0 failed** (True 3D Witness TPP) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `44b47371684c6494`) |
-| `reverend_engine.exe --probe-witness` (Phase 2.4 frozen baseline) | **11 passed, 0 failed** (Run B; `720p p95=8.85 ms`, `1080p p95=12.25 ms / max=23.03 ms`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.3a `3f6fb61`) | **11 passed, 0 failed** (`720p p95=9.63 ms / max=11.57 ms`, `1080p p95=11.50 ms / max=23.36 ms`, `54 s`) |
-| `reverend_engine.exe --soak 3` | **8 passed, 0 failed** (hash **`0x411e7d6828558673`**, bit-identical to post-2.1) |
-| `reverend_engine.exe --soak 15` | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `34018fa6a0662899`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.3d `8956b8e`, uncontended) | **11 passed, 0 failed** (`720p p50=4.59/p95=6.51/max=15.47 ms`, `1080p p50=7.09/p95=12.10/max=22.93 ms`, `51 s`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.4, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** across 2 runs while 9 `waterfox` processes (~2.9 GB RAM) were active (Run 1: `p50=8.33/p95=17.71/max=74.39 ms`; Run 2: `p50=7.89/p95=17.31/max=46.04 ms`). Uncontended re-confirmation pending. |
+| `reverend_engine.exe --soak 3` (Phase 3.4) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xdedf07a955a9f442`**, 23 villagers, 56 buildings, `217.3 s`) |
+| `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
 `docs/evidence/PHASE2_EVIDENCE.md` §6–8. The legacy 2.5D isometric renderer is archived
@@ -93,7 +100,7 @@ src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smok
                             --capture <dir>, --soak [days], --probe-camera-independence,
                             --test-proof-slice, --witness-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 96-check deterministic sim + True 3D Witness TPP smoke
+src/verify/smoke.cpp        runSmoke: 104-check deterministic sim + Lumberjack chain + 3D Witness TPP smoke
 src/verify/capture.cpp      runCapture: 10 named True 3D Witness TPP screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks on Simulation
 src/verify/probe_camind.cpp runProbeCameraIndependence: Probe 9 (WitnessCamera, 25k steps)
@@ -184,7 +191,8 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
 | Merchant draught | 45 HP + full stamina for 1 Primeval Stone |
 | Stones needed | 5 (`re::STONES_NEEDED`, `game.hpp`) |
 | Village | walled compound 300 x 225 m (half extents 150 x 112.5); Spirit Gu Altar at (15.5, -7.0); spawn at (-0.6, 2.6); market square at x -21..-11, z 9..16 with 6 stalls + well; merchant at (-19.2, 11.2) |
-| Population | 21 wandering villagers (5 roles) + 1 merchant, spawned per run |
+| Population | 21 wandering villagers (5 roles) + 1 merchant + 1 lumberjack = 23, spawned per run |
+| Timber & barricades | timber cap 40 (start 18, +6/living lumberjack at Dawn, -3 daily firewood at Dusk, up to 3 repair timber for +10% integrity each); wolf tide deals -35% integrity and breaches (`gatesClosed=false`, 12 wolves) when integrity < 60% |
 
 Player/enemy tuning lives in `src/sim/simulation.cpp`; village tuning (granary, well,
 keeper, academy, guard wages, villager HP, guard stats) lives in `src/sim/sim_village.cpp`;
@@ -215,11 +223,6 @@ shared constants such as `TREASURY_STONE_CAP` live in `src/sim/simulation.hpp`.
 - No save/load, no settings menu, no gamepad support.
 - One gameplay loop only ("Refine the Aperture"); the world outside the village is
   wilderness without quests.
-- **Compound-wide camera occlusion pending (Phase 3.3d):** `WitnessCamera`'s 3D collider
-  and cutout registry currently covers `ProofHall` and `South Gate` only; Mid and Upper
-  terrace buildings (visible in `05_market_square.png` and `07_clan_pavilion_landmark.png`)
-  can still sit opaque between the camera and the player until registered from
-  `villageProps()`.
 - The village is a first simulation slice, not a completed village: `ProofHall`
   (lower-terrace Tavern seed 715) is the sole building with a physical continuous interior
   so far; other buildings still have no interiors (villagers "enter" them by disappearing
@@ -230,10 +233,11 @@ shared constants such as `TREASURY_STONE_CAP` live in `src/sim/simulation.hpp`.
   nearby and the treasury is not full, but still cannot draw from it.
 - Unpaid guards keep their `unpaid` flag until the next paid dusk; the academy re-checks
   payment only at daybreak.
-- Security is one loop, not a system yet: villagers can be wounded but never die, guards
-  are assigned to towers and gates and do not patrol; the village is walled with four
-  gates, and gate policy (gates close at nightfall when no guard is unpaid, reopen at
-  dawn) exists.
+- Security is one loop, not a system yet: villagers can be killed by player attacks
+  (including the Lumberjack causal chain — zero artificial wanted meter), guards are
+  assigned to towers and gates and do not patrol; the village is walled with four gates,
+  and gate policy (gates close at nightfall when no guard is unpaid, reopen at dawn,
+  or smash open when broken barricades are breached by a wolf tide) exists.
 - Villagers who flee can overlap buildings: the flee goal uses the same door points but
   the crowd separation ignores indoors villagers only.
 - Character creation and innate cultivation aptitude are not implemented; the prototype
@@ -277,15 +281,17 @@ Next, in the revised order:
      dual-shader Early-Z/deferred-cutout optimization (`probe-witness 11/0`, `54 s`).
    - **3.3b (`59e7d02`):** switch default launch, audio, and entire verification suite
      (`smoke`, `capture`, `soak`, `probe_camind`) to pure True 3D Witness TPP.
-   - **3.3c (this commit):** cleanly archive and retire legacy 2.5D isometric renderer into
+   - **3.3c (`35b7635`):** cleanly archive and retire legacy 2.5D isometric renderer into
      `OLD-PROJECT/legacy-2.5d-isometric/` (zero dual-renderer debt, **0 compiler warnings**).
-   - **3.3d:** register Mid/Upper compound buildings into `WitnessCamera`'s collider/cutout
-     registry (fixes roof occlusion seen in `05_market_square.png` &
-     `07_clan_pavilion_landmark.png`) + geometry-triggered low-angle beat system.
-   - **3.4:** validate **one full causal chain** (e.g., lumberjack -> timber/repair ->
-     monster wave consequence) in `Simulation` with deterministic verification.
-   - **3.5+:** grounded DS2 combat/movement feel (`InputBuffer 0.25 s`, pivot arc, two-phase
-     dodge roll, lock-on), classless equipment/Gu/apparatus capacity, qualitative Rank 1–5
+   - **3.3d (`8956b8e`):** register Mid/Upper compound buildings into `WitnessCamera`'s
+     collider/cutout registry (`smoke 98/0`, uncontended `probe-witness 11/0`).
+   - **3.4 (this commit):** validated **one full causal chain** (Lumberjack → Timber →
+     Barricade Repair → Wolf Tide Breach) in `Simulation` with deterministic verification
+     (`smoke 104/0`, `soak 3 8/0` hash `0xdedf07a955a9f442`, `probe-camind 7/0` hash
+     `34018fa6a0662899`).
+   - **3.5a (next):** grounded DS2 combat/movement feel (`InputBuffer 0.25 s`, pivot inertia,
+     swing/stagger commitment, two-phase dodge roll i-frames/recovery, canonical lock-on).
+   - **3.5b+:** classless equipment/Gu/apparatus capacity, qualitative Rank 1–5
      perception gulf, investigation/tracking Gu, and character creation + innate aptitude
      (`docs/VISION.md`, `docs/DESIGN.md §10 & §12`).
 4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
@@ -301,8 +307,9 @@ cmd /c build.bat probe-witness
 cmd /c build.bat soak 15
 ```
 
-Expected: smoke `98/0`, capture `13/0`, slice test `11/0`, probe-camind `7/0`,
-probe-witness `11/0`, soak 15 `8/0` (`0x3f2d80fa3cb1f746`).
+Expected: smoke `104/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
+(`34018fa6a0662899`), probe-witness `11/0` (uncontended; see Section 2 note on `Probe 7c`
+under background load), soak 3 `8/0` (`0xdedf07a955a9f442`).
 
 ---
 

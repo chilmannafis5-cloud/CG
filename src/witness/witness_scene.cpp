@@ -914,9 +914,9 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
         return ((x - cp.x) * fwdX + (z - cp.z) * fwdZ) >= -6.0f;
     };
 
-    // Articulated visible villagers within draw radius (only !v.inside).
+    // Articulated visible villagers within draw radius (only alive && !inside).
     for (const Villager& v : sim.debugVillagers()) {
-        if (v.inside) continue;
+        if (!v.alive || v.inside) continue;
         const float vx = static_cast<float>(v.pos.x);
         const float vz = static_cast<float>(v.pos.z);
         const float dx = vx - tgt.x;

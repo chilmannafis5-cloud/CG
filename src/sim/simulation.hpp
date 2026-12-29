@@ -190,7 +190,7 @@ struct Pickup {
     bool collected = false;
 };
 
-enum class VillagerRole : uint8_t { Farmer, Guard, Merchant, Student, Elder };
+enum class VillagerRole : uint8_t { Farmer, Guard, Merchant, Student, Elder, Lumberjack };
 
 struct VillageBuilding {
     uint8_t role = 0;  // BuildingRole
@@ -230,6 +230,7 @@ struct Villager {
     bool unpaid = false;
 
     float hp = 36.0f;
+    bool alive = true;
     bool wounded = false;
     float woundedT = 0.0f;
 
@@ -348,7 +349,14 @@ public:
     int debugChunkCount() const { return world_.loadedChunks(); }
     bool debugAltarNearby() const { return altarNearby_; }
     Enemy* debugLastEnemy() { return enemies_.empty() ? nullptr : &enemies_.back(); }
-    int debugVillagerCount() const { return static_cast<int>(villagers_.size()); }
+    int debugVillagerCount() const;
+    int debugTimberStock() const { return timberStock_; }
+    int debugBarricadeIntegrity() const { return barricadeIntegrity_; }
+    bool debugLumberjackAlive() const;
+    D2 debugLumberjackPos() const;
+    bool debugVillageDesperate() const { return villageDesperate_; }
+    void debugSetTimberStock(int n);
+    void debugSetBarricadeIntegrity(int n);
     bool debugMerchantNearby() const { return merchantNearby_; }
     const std::string& debugLastSpeech() const { return lastSpeech_; }
     bool debugMarketDay() const { return marketDay_; }
@@ -426,6 +434,7 @@ protected:
     void updateResources(float dt);
     void updateSecurity(float dt);
     void hurtVillager(Villager& v, float dmg);
+    void killVillager(Villager& v, bool byPlayer);
     void spawnEnemyAt(D2 pos, int variant, bool tide = false);
     void startWolfTide();
     void endWolfTide();
@@ -488,6 +497,10 @@ protected:
     int wellIdx_ = -1;
     int treasuryIdx_ = -1;
     int granaryIdx_ = -1;
+    int lumberYardIdx_ = -1;
+    int timberStock_ = 18;
+    int barricadeIntegrity_ = 100;
+    bool villageDesperate_ = false;
     float stoneAccum_ = 0.0f;
     int lastVillagePhase_ = -1;
     bool academyHalted_ = false;

@@ -44,6 +44,7 @@ struct SoakDay {
     float essence = 0.0f, maxEssence = 0.0f;
     float loyalty = 0.0f, bond = 0.0f, opinion = 0.0f;
     int well = 0, treasury = 0, granary = 0;
+    int timber = 0, barricade = 0;
     int unpaid = 0, guards = 0, price = 0, earnings = 0;
     int market = 0, tide = 0, tideWolves = 0, gates = 0;
     int wounded = 0, hungry = 0, inside = 0, fleeing = 0;
@@ -77,9 +78,10 @@ SoakDay soakSnapshot(const Simulation& sim, int day) {
     d.essence = pl.essence;
     d.maxEssence = pl.maxEssence;
     d.positionsFinite = std::isfinite(d.px) && std::isfinite(d.pz);
-    for (int i = 0; i < sim.debugVillagerCount(); ++i) {
-        const D2 vp = sim.debugVillagerPos(i);
-        if (!std::isfinite(vp.x) || !std::isfinite(vp.z)) d.positionsFinite = false;
+    for (const re::Villager& v : sim.debugVillagers()) {
+        if (v.alive && (!std::isfinite(v.pos.x) || !std::isfinite(v.pos.z))) {
+            d.positionsFinite = false;
+        }
     }
     d.loyalty = sim.debugAverageLoyalty();
     d.bond = sim.debugMaxBond();
@@ -87,6 +89,8 @@ SoakDay soakSnapshot(const Simulation& sim, int day) {
     d.well = sim.debugWellStones();
     d.treasury = sim.debugTreasuryStones();
     d.granary = sim.debugGranaryGrain();
+    d.timber = sim.debugTimberStock();
+    d.barricade = sim.debugBarricadeIntegrity();
     d.unpaid = sim.debugUnpaidGuards();
     d.guards = sim.debugGuardsOnDuty();
     d.price = sim.debugMerchantPrice();
@@ -140,6 +144,8 @@ std::string soakDayViolation(const SoakDay& d, const SoakDay& base) {
     if (d.treasury < 0 || d.treasury > re::TREASURY_STONE_CAP)
         return "treasury stones outside [0, 18]";
     if (d.granary < 0 || d.granary > kSoakGranaryCap) return "granary grain outside [0, 60]";
+    if (d.timber < 0 || d.timber > 40) return "timber stock outside [0, 40]";
+    if (d.barricade < 0 || d.barricade > 100) return "barricade integrity outside [0, 100]";
     if (d.unpaid < 0) return "unpaid guards negative";
     if (d.enemies < 0 || d.enemies > kSoakMaxEnemies) return "enemy count outside [0, 256]";
     if (d.pickups < 0 || d.pickups > kSoakMaxPickups) return "pickup count outside [0, 1024]";
@@ -167,6 +173,8 @@ const char* soakDayMismatch(const SoakDay& a, const SoakDay& b) {
     SOAK_CMP(well)
     SOAK_CMP(treasury)
     SOAK_CMP(granary)
+    SOAK_CMP(timber)
+    SOAK_CMP(barricade)
     SOAK_CMP(unpaid)
     SOAK_CMP(guards)
     SOAK_CMP(price)

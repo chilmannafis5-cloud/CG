@@ -322,7 +322,7 @@ void Simulation::step(float dt, const SimCommand& cmd) {
     altarNearby_ = ddist(player_.pos, altarPos) < ALTAR_INTERACT_RANGE;
     merchantNearby_ = false;
     for (const Villager& v : villagers_) {
-        if (v.merchant && ddist(player_.pos, v.pos) < 2.4) {
+        if (v.alive && v.merchant && ddist(player_.pos, v.pos) < 2.4) {
             merchantNearby_ = true;
             break;
         }
@@ -334,7 +334,7 @@ void Simulation::step(float dt, const SimCommand& cmd) {
     {
         float best = 2.2f;
         for (size_t i = 0; i < villagers_.size(); ++i) {
-            if (villagers_[i].inside) continue;
+            if (!villagers_[i].alive || villagers_[i].inside) continue;
             const float d = static_cast<float>(ddist(player_.pos, villagers_[i].pos));
             if (d < best) {
                 best = d;
@@ -389,6 +389,7 @@ uint64_t Simulation::stateHash() const {
         h.val(v.pos.x);
         h.val(v.pos.z);
         h.val(v.hp);
+        h.val(v.alive ? 1 : 0);
         h.val(v.loyalty);
         h.val(v.hungry ? 1 : 0);
         h.val(v.wounded ? 1 : 0);
@@ -420,6 +421,9 @@ uint64_t Simulation::stateHash() const {
     h.val(debugWellStones());
     h.val(debugTreasuryStones());
     h.val(debugGranaryGrain());
+    h.val(timberStock_);
+    h.val(barricadeIntegrity_);
+    h.val(villageDesperate_ ? 1 : 0);
 
     // World props + order-independent hash of loaded chunk key set.
     h.val(world_.propCount());
@@ -647,6 +651,22 @@ void Simulation::doAttack(D2 aimPoint) {
         any = true;
     }
 
+    for (Villager& v : villagers_) {
+        if (!v.alive || v.inside) continue;
+        const D2 to{v.pos.x - pl.pos.x, v.pos.z - pl.pos.z};
+        const float dist = dlen(to);
+        if (dist > ATTACK_RANGE + 0.45f) continue;
+        const float ang = dangle(to);
+        const float allowance = ATTACK_HALF_ARC + (dist < 1.15f ? 1.1f : 0.0f);
+        if (std::fabs(angleDelta(pl.attackDir, ang)) > allowance) continue;
+        v.hp -= swingDamage;
+        addFloatText(v.pos, 1.9f, "-" + std::to_string(static_cast<int>(std::lround(swingDamage))),
+                     rgba(255, 128, 106, 255), 0.8f, 18.0f);
+        addParticles(v.pos, 0.8, 6, pal::Cinnabar, 2.4f, 0.40f, 0.05f, 5.0f, 1.2f);
+        any = true;
+        if (v.hp <= 0.0f) killVillager(v, true);
+    }
+
     addSlash(pl.pos, pl.attackDir, ATTACK_RANGE, ATTACK_HALF_ARC, 0.30f, 0.46f, 0.86f, pal::MoonWhite);
     addSlash(pl.pos, pl.attackDir, ATTACK_RANGE * 0.95f, ATTACK_HALF_ARC * 0.92f, 0.34f, 0.17f,
              0.86f, fade(pal::GoldBright, 0.95f));
@@ -784,7 +804,7 @@ void Simulation::updateEnemies(float dt) {
         float targetDist = static_cast<float>(ddist(e.pos, pl.pos));
         if (targetDist > 4.0f) {
             for (Villager& v : villagers_) {
-                if (v.inside || v.wounded) continue;
+                if (!v.alive || v.inside || v.wounded) continue;
                 const float d = static_cast<float>(ddist(e.pos, v.pos));
                 if (d < targetDist) {
                     targetDist = d;
@@ -1073,7 +1093,7 @@ void Simulation::tryInteract() {
         stones_ -= price;
         merchantEarnings_ += price;
         for (Villager& v : villagers_) {
-            if (v.merchant) {
+            if (v.alive && v.merchant) {
                 v.playerOpinion = clampf(v.playerOpinion + 0.12f, -1.0f, 1.0f);
                 break;
             }
@@ -1100,7 +1120,9 @@ void Simulation::tryInteract() {
         }
         --stones_;
         ++treasury.stock;
-        for (Villager& v : villagers_) v.loyalty = clampf(v.loyalty + 0.05f, -1.0f, 1.0f);
+        for (Villager& v : villagers_) {
+            if (v.alive) v.loyalty = clampf(v.loyalty + 0.05f, -1.0f, 1.0f);
+        }
         addRing(player_.pos, 0.2f, 1.1f, 0.34f, 0.0f, fade(pal::GoldBright, 0.7f), 0.05f, 0.06);
         showToast("Donated a Primeval Stone to the clan treasury.", pal::Gold, 2.2f);
         emitSfx(Sfx::Pickup, 0.8f, 1.05f);
@@ -1118,6 +1140,10 @@ void Simulation::tryInteract() {
                 line = "\"Let me rest - the beasts were inside the walls.\"";
             } else if (v.unpaid) {
                 line = "\"No wage, no watch. Let the wolves have the towers.\"";
+            } else if (!debugLumberjackAlive() && timberStock_ == 0) {
+                line = "\"The woodcutter is gone, and the timber sheds stand empty.\"";
+            } else if (barricadeIntegrity_ < 60) {
+                line = "\"The barricades are splintered. Without timber, the next tide walks right in.\"";
             } else if (v.loyalty > 0.5f) {
                 line = "\"The clan has been good to us. We hold.\"";
             } else if (v.loyalty < -0.4f) {
@@ -1137,6 +1163,9 @@ void Simulation::tryInteract() {
                         break;
                     case VillagerRole::Elder:
                         line = "\"Five hundred years, and the mountain remembers.\"";
+                        break;
+                    case VillagerRole::Lumberjack:
+                        line = "\"Timber keeps the hearths lit and the barricades whole.\"";
                         break;
                     default:
                         line = "\"Wine, tools, Gu - ask and I may have it.\"";

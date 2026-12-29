@@ -355,6 +355,9 @@ void drawVillagerRig(const RigBoxDrawFn& drawBox, const Villager& v, float groun
         trim = {138, 128, 100, 255};
     } else if (v.role == static_cast<uint8_t>(VillagerRole::Farmer)) {
         robe = {84, 82, 62, 255};
+    } else if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack)) {
+        robe = {108, 76, 52, 255};
+        trim = {74, 54, 38, 255};
     }
     const Color skin{186, 162, 138, 255};
     const Color hair{34, 30, 28, 255};
@@ -388,6 +391,14 @@ void drawVillagerRig(const RigBoxDrawFn& drawBox, const Villager& v, float groun
         drawBox(rArm.boxMatrix({0.02f * sc, -0.28f * sc, 0.26f * sc},
                                {0.04f, 0.04f, 1.35f * sc}),
                 {78, 62, 48, 255}, cutoutAlpha);
+    } else if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack)) {
+        // Wooden-hafted woodcutter's axe with forged iron blade.
+        drawBox(rArm.boxMatrix({0.02f * sc, -0.26f * sc, 0.24f * sc},
+                               {0.04f, 0.04f, 0.92f * sc}),
+                {82, 60, 42, 255}, cutoutAlpha);
+        drawBox(rArm.boxMatrix({0.02f * sc, -0.26f * sc, 0.62f * sc},
+                               {0.20f * sc, 0.055f, 0.16f * sc}),
+                {148, 154, 158, 255}, cutoutAlpha);
     }
 
     const Frame3D lLeg = hips.child({-0.10f * sc, -0.05f * sc, 0.0f}, swing);

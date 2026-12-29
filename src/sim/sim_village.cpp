@@ -29,6 +29,16 @@ constexpr int GUARD_WAGE = 1;            // per guard, per day
 constexpr int WELL_START_STONES = 2;
 constexpr int TREASURY_START_STONES = 4;
 
+// --- timber and barricade upkeep --------------------------------------------
+constexpr int TIMBER_CAP = 40;
+constexpr int TIMBER_START = 18;
+constexpr int TIMBER_PER_LUMBERJACK = 6;
+constexpr int TIMBER_DAILY_UPKEEP = 3;
+constexpr int REPAIR_TIMBER_COST = 3;
+constexpr int REPAIR_INTEGRITY_PER_TIMBER = 10;
+constexpr int TIDE_BARRICADE_DAMAGE = 35;
+constexpr int BARRICADE_BREACH_THRESHOLD = 60;
+
 // --- security ---------------------------------------------------------------
 constexpr float VILLAGER_MAX_HP = 36.0f;  // a hound mauls in three bites
 constexpr float GUARD_DAMAGE = 12.0f;
@@ -44,7 +54,7 @@ constexpr float FLEE_RADIUS = 7.0f;   // villagers run home when a beast is this
 
 D2 Simulation::debugMerchantPos() const {
     for (const Villager& v : villagers_) {
-        if (v.merchant) return v.pos;
+        if (v.alive && v.merchant) return v.pos;
     }
     return kMerchantSpot;
 }
@@ -55,7 +65,7 @@ int Simulation::merchantPrice() const {
     int price = (wellIdx_ >= 0 && villageBuildings_[static_cast<size_t>(wellIdx_)].stock >= 3) ? 1 : 2;
     if (marketDay_) --price;  // a crowded square is a cheap square
     for (const Villager& v : villagers_) {
-        if (!v.merchant) continue;
+        if (!v.alive || !v.merchant) continue;
         if (v.playerOpinion >= 0.30f) --price;
         else if (v.playerOpinion <= -0.30f) ++price;
         break;
@@ -116,6 +126,17 @@ void Simulation::buildVillageRegistry() {
         villageBuildings_.push_back(b);
     }
 
+    // Timber yard work site on the lower terrace for the village lumberjack.
+    lumberYardIdx_ = -1;
+    {
+        VillageBuilding yard;
+        yard.role = static_cast<uint8_t>(BuildingRole::Field);
+        yard.pos = {32.0, 48.0};
+        yard.door = nav_.nearestWalkable({32.0, 48.0}, 0.5f);
+        lumberYardIdx_ = static_cast<int>(villageBuildings_.size());
+        villageBuildings_.push_back(yard);
+    }
+
     // Locate the nodes of the resource loops and seed the stocks.
     wellIdx_ = -1;
     treasuryIdx_ = -1;
@@ -136,6 +157,9 @@ void Simulation::buildVillageRegistry() {
     if (wellIdx_ >= 0) villageBuildings_[wellIdx_].stock = WELL_START_STONES;
     if (treasuryIdx_ >= 0) villageBuildings_[treasuryIdx_].stock = TREASURY_START_STONES;
     if (granaryIdx_ >= 0) villageBuildings_[granaryIdx_].stock = GRANARY_START;
+    timberStock_ = TIMBER_START;
+    barricadeIntegrity_ = 100;
+    villageDesperate_ = false;
     stoneAccum_ = 0.0f;
     lastVillagePhase_ = -1;
     academyHalted_ = false;
@@ -195,6 +219,9 @@ void Simulation::spawnVillagers() {
             case VillagerRole::Farmer:
                 v.work = fields.empty() ? -1 : fields[static_cast<size_t>(i) % fields.size()];
                 break;
+            case VillagerRole::Lumberjack:
+                v.work = lumberYardIdx_;
+                break;
         }
         v.scale = 0.92f + rng.next() * 0.16f;
         v.speed = 0.85f + rng.next() * 0.50f;
@@ -236,6 +263,27 @@ void Simulation::spawnVillagers() {
     m.idleT = 3.0f;
     villagers_.push_back(m);
 
+    // The village lumberjack: sole timber harvester sustaining barricades.
+    Villager lj;
+    lj.alive = true;
+    lj.role = static_cast<uint8_t>(VillagerRole::Lumberjack);
+    lj.home = homes.empty() ? -1 : homes.back();
+    lj.work = lumberYardIdx_;
+    if (lumberYardIdx_ >= 0) {
+        const D2 door = villageBuildings_[static_cast<size_t>(lumberYardIdx_)].door;
+        lj.pos = nav_.nearestWalkable(door, 0.5f);
+    } else if (lj.home >= 0) {
+        const D2 door = villageBuildings_[static_cast<size_t>(lj.home)].door;
+        lj.pos = nav_.nearestWalkable(door, 0.5f);
+    }
+    lj.target = lj.pos;
+    lj.facing = 0.0f;
+    lj.scale = 1.04f;
+    lj.seed = 0x5EED7777U;
+    lj.rng = lj.seed;
+    lj.idleT = 2.0f;
+    villagers_.push_back(lj);
+
     // Pairwise social ledger: everyone starts neutral toward everyone.
     bonds_.assign(villagers_.size() * villagers_.size(), 0.0f);
 }
@@ -272,22 +320,36 @@ void Simulation::updateResources(float dt) {
             if (granaryIdx_ >= 0) {
                 int workers = 0;
                 for (const Villager& v : villagers_) {
+                    if (!v.alive) continue;
                     if (v.role == static_cast<uint8_t>(VillagerRole::Farmer) && !v.wounded) ++workers;
                 }
                 VillageBuilding& granary = villageBuildings_[static_cast<size_t>(granaryIdx_)];
                 granary.stock = std::min(GRANARY_CAP, granary.stock + workers * HARVEST_PER_FARMER);
             }
+            // Timber harvest: every living, unwounded lumberjack fells timber.
+            {
+                int loggers = 0;
+                for (const Villager& v : villagers_) {
+                    if (!v.alive) continue;
+                    if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack) && !v.wounded) {
+                        ++loggers;
+                    }
+                }
+                timberStock_ = std::min(TIMBER_CAP, timberStock_ + loggers * TIMBER_PER_LUMBERJACK);
+            }
+            villageDesperate_ = (barricadeIntegrity_ == 0 && timberStock_ == 0);
         } else if (phase == DayPhase::Night) {
-            // Every second night the pack gathers outside the gates.
-            if (dayNumber_ % 2 == 0 && !wolfTide_) startWolfTide();
-            // Gate policy: paid guards bar the gates at nightfall. Unpaid
-            // guards leave the village open - the tide walks in.
+            // Gate policy first: paid guards bar the gates at nightfall. Unpaid
+            // guards leave the village open. If a wolf tide then breaches broken
+            // barricades, it forces the gates back open.
             if (unpaidGuards_ == 0) {
                 if (!gatesClosed_) setVillageGates(true);
             } else {
                 if (gatesClosed_) setVillageGates(false);
                 showToast("The gates stand unwatched - the guards are unpaid.", pal::Cinnabar, 3.4f);
             }
+            // Every second night the pack gathers outside the gates.
+            if (dayNumber_ % 2 == 0 && !wolfTide_) startWolfTide();
         } else if (phase == DayPhase::Day) {
             // Every third day the market takes over the square.
             marketDay_ = (dayNumber_ % 3 == 0);
@@ -299,6 +361,7 @@ void Simulation::updateResources(float dt) {
                 villageBuildings_[static_cast<size_t>(treasuryIdx_)].stock -= ACADEMY_COST;
                 academyHalted_ = false;
                 for (Villager& v : villagers_) {
+                    if (!v.alive) continue;
                     if (v.role == static_cast<uint8_t>(VillagerRole::Student)) {
                         v.loyalty = clampf(v.loyalty + 0.08f, -1.0f, 1.0f);
                     }
@@ -306,6 +369,7 @@ void Simulation::updateResources(float dt) {
             } else {
                 academyHalted_ = true;
                 for (Villager& v : villagers_) {
+                    if (!v.alive) continue;
                     if (v.role == static_cast<uint8_t>(VillagerRole::Student)) {
                         v.loyalty = clampf(v.loyalty - 0.15f, -1.0f, 1.0f);
                     }
@@ -316,6 +380,7 @@ void Simulation::updateResources(float dt) {
             marketDay_ = false;
             unpaidGuards_ = 0;
             for (Villager& v : villagers_) {
+                if (!v.alive) continue;
                 if (v.role != static_cast<uint8_t>(VillagerRole::Guard)) continue;
                 if (treasuryIdx_ >= 0 &&
                     villageBuildings_[static_cast<size_t>(treasuryIdx_)].stock >= GUARD_WAGE) {
@@ -348,6 +413,7 @@ void Simulation::updateResources(float dt) {
                 VillageBuilding& granary = villageBuildings_[static_cast<size_t>(granaryIdx_)];
                 int hungry = 0;
                 for (Villager& v : villagers_) {
+                    if (!v.alive) continue;
                     if (granary.stock >= MEAL_GRAIN) {
                         granary.stock -= MEAL_GRAIN;
                         v.hungry = false;
@@ -362,6 +428,30 @@ void Simulation::updateResources(float dt) {
                               pal::Cinnabar, 3.0f);
                 }
             }
+
+            // Timber upkeep: (1) daily firewood, (2) barricade repairs.
+            if (timberStock_ >= TIMBER_DAILY_UPKEEP) {
+                timberStock_ -= TIMBER_DAILY_UPKEEP;
+            } else {
+                timberStock_ = 0;
+                for (Villager& v : villagers_) {
+                    if (!v.alive) continue;
+                    v.loyalty = clampf(v.loyalty - 0.08f, -1.0f, 1.0f);
+                }
+                showToast("The timber sheds are bare - hearths go cold.", pal::Cinnabar, 3.2f);
+            }
+            if (barricadeIntegrity_ < 100) {
+                const int used = std::min(timberStock_, REPAIR_TIMBER_COST);
+                if (used > 0) {
+                    timberStock_ -= used;
+                    barricadeIntegrity_ =
+                        std::min(100, barricadeIntegrity_ + used * REPAIR_INTEGRITY_PER_TIMBER);
+                } else {
+                    showToast("No timber remains - the splintered barricades stay broken.",
+                              pal::Cinnabar, 3.4f);
+                }
+            }
+            villageDesperate_ = (barricadeIntegrity_ == 0 && timberStock_ == 0);
         }
     }
 }
@@ -401,6 +491,7 @@ void Simulation::updateVillagers(float dt) {
 
     for (size_t vi = 0; vi < villagers_.size(); ++vi) {
         Villager& v = villagers_[vi];
+        if (!v.alive) continue;
         v.idleT += dt;
         v.walking = false;
         if (v.speechT > 0.0f) {
@@ -551,7 +642,7 @@ void Simulation::updateVillagers(float dt) {
                     int friendIdx = -1;
                     float bestB = 0.05f;
                     for (size_t j = 0; j < n; ++j) {
-                        if (j == vi || villagers_[j].inside) continue;
+                        if (j == vi || !villagers_[j].alive || villagers_[j].inside) continue;
                         if (bonds_[vi * n + j] > bestB) {
                             bestB = bonds_[vi * n + j];
                             friendIdx = static_cast<int>(j);
@@ -587,10 +678,11 @@ void Simulation::updateVillagers(float dt) {
 
     // Soft separation so a crowd does not collapse into one puppet.
     for (size_t i = 0; i < villagers_.size(); ++i) {
+        if (!villagers_[i].alive) continue;
         for (size_t j = i + 1; j < villagers_.size(); ++j) {
             Villager& a = villagers_[i];
             Villager& b = villagers_[j];
-            if (a.inside || b.inside) continue;
+            if (!b.alive || a.inside || b.inside) continue;
             const D2 d{b.pos.x - a.pos.x, b.pos.z - a.pos.z};
             const float len = dlen(d);
 
@@ -618,6 +710,7 @@ void Simulation::updateSecurity(float dt) {
     guardCooldown_ = std::max(0.0f, guardCooldown_ - dt);
     if (guardCooldown_ > 0.0f) return;
     for (const Villager& v : villagers_) {
+        if (!v.alive) continue;
         if (v.role != static_cast<uint8_t>(VillagerRole::Guard)) continue;
         if (v.unpaid || v.wounded || v.inside || v.work < 0) continue;
         if (v.lastGoal != v.work) continue;  // must be posted at the tower
@@ -642,7 +735,7 @@ void Simulation::updateSecurity(float dt) {
 }
 
 void Simulation::hurtVillager(Villager& v, float dmg) {
-    if (v.inside || v.wounded) return;
+    if (!v.alive || v.inside || v.wounded) return;
     v.hp -= dmg;
     addFloatText(v.pos, 1.9f, "-" + std::to_string(static_cast<int>(std::lround(dmg))),
                  rgba(255, 128, 106, 255), 0.8f, 18.0f);
@@ -658,11 +751,31 @@ void Simulation::hurtVillager(Villager& v, float dmg) {
     }
 }
 
+void Simulation::killVillager(Villager& v, bool byPlayer) {
+    if (!v.alive) return;
+    v.alive = false;
+    v.hp = 0.0f;
+    v.wounded = false;
+    v.walking = false;
+    v.speech.clear();
+    v.speechT = 0.0f;
+    if (wolfTide_) ++tideWounds_;
+    addRing(v.pos, 0.2f, 1.4f, 0.45f, 0.0f, fade(pal::Cinnabar, 0.78f), 0.06f, 0.07);
+    addParticles(v.pos, 0.9, 14, pal::Cinnabar, 3.0f, 0.55f, 0.06f, 6.0f, 1.6f);
+    emitSfx(Sfx::Hurt, 0.85f, 0.72f);
+    if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack)) {
+        showToast(byPlayer ? "The lumberjack falls - the village timber yard stands silent."
+                           : "The lumberjack perished - no one remains to fell timber.",
+                  pal::Cinnabar, 3.8f, true);
+    }
+}
+
 void Simulation::startWolfTide() {
     if (wolfTide_) return;
     wolfTide_ = true;
     tideWounds_ = 0;
     tideKills0_ = kills_;
+    const bool breached = (barricadeIntegrity_ < BARRICADE_BREACH_THRESHOLD);
     // A pack gathers outside the four gates and presses in.
     for (int g = 0; g < 4; ++g) {
         const double a = static_cast<double>(g) * PI * 0.5;
@@ -673,7 +786,19 @@ void Simulation::startWolfTide() {
             spawnEnemyAt(pos, 1, true);
         }
     }
-    showToast("Wolf tide! The pack presses the gates.", pal::Cinnabar, 4.0f, true);
+    if (breached) {
+        setVillageGates(false);
+        for (int g = 0; g < 4; ++g) {
+            const double a = static_cast<double>(g) * PI * 0.5;
+            const D2 pos{std::cos(a) * 31.0, std::sin(a) * 31.0};
+            spawnEnemyAt(pos, 1, true);
+        }
+        showToast("Wolf tide breaches the broken barricades!", pal::Cinnabar, 4.4f, true);
+    } else {
+        showToast("Wolf tide! The pack presses the gates.", pal::Cinnabar, 4.0f, true);
+    }
+    barricadeIntegrity_ = std::max(0, barricadeIntegrity_ - TIDE_BARRICADE_DAMAGE);
+    villageDesperate_ = (barricadeIntegrity_ == 0 && timberStock_ == 0);
     emitShake(2.0f);
     emitSfx(Sfx::Defeat, 0.5f, 1.4f);
 }
@@ -696,8 +821,11 @@ void Simulation::endWolfTide() {
         }
     }
     // The clan is judged by how the night went.
+    const float breachPenalty = (barricadeIntegrity_ < 40) ? 0.12f : 0.0f;
     for (Villager& v : villagers_) {
-        v.loyalty = clampf(v.loyalty + 0.08f - 0.05f * static_cast<float>(tideWounds_), -1.0f, 1.0f);
+        if (!v.alive) continue;
+        v.loyalty = clampf(v.loyalty + 0.08f - 0.05f * static_cast<float>(tideWounds_) - breachPenalty,
+                           -1.0f, 1.0f);
     }
     const int slain = kills_ - tideKills0_;
     showToast("The wolf tide breaks: " + std::to_string(slain) + " slain, " +
@@ -713,10 +841,42 @@ int Simulation::debugProofHallBuildingIdx() const {
     return -1;
 }
 
+int Simulation::debugVillagerCount() const {
+    int n = 0;
+    for (const Villager& v : villagers_) {
+        if (v.alive) ++n;
+    }
+    return n;
+}
+
+bool Simulation::debugLumberjackAlive() const {
+    for (const Villager& v : villagers_) {
+        if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack)) return v.alive;
+    }
+    return false;
+}
+
+D2 Simulation::debugLumberjackPos() const {
+    for (const Villager& v : villagers_) {
+        if (v.role == static_cast<uint8_t>(VillagerRole::Lumberjack)) return v.pos;
+    }
+    return {0.0, 0.0};
+}
+
+void Simulation::debugSetTimberStock(int n) {
+    timberStock_ = std::clamp(n, 0, TIMBER_CAP);
+    villageDesperate_ = (barricadeIntegrity_ == 0 && timberStock_ == 0);
+}
+
+void Simulation::debugSetBarricadeIntegrity(int n) {
+    barricadeIntegrity_ = std::clamp(n, 0, 100);
+    villageDesperate_ = (barricadeIntegrity_ == 0 && timberStock_ == 0);
+}
+
 int Simulation::debugVillagersInside() const {
     int n = 0;
     for (const Villager& v : villagers_) {
-        if (v.inside) ++n;
+        if (v.alive && v.inside) ++n;
     }
     return n;
 }
@@ -740,7 +900,7 @@ void Simulation::debugFastForwardCombat(float seconds) {
 int Simulation::debugWoundedVillagers() const {
     int n = 0;
     for (const Villager& v : villagers_) {
-        if (v.wounded) ++n;
+        if (v.alive && v.wounded) ++n;
     }
     return n;
 }
@@ -748,13 +908,14 @@ int Simulation::debugWoundedVillagers() const {
 int Simulation::debugVillagersFleeing() const {
     int n = 0;
     for (const Villager& v : villagers_) {
-        if (!v.inside && !v.wounded && v.home >= 0 && v.lastGoal == v.home) ++n;
+        if (v.alive && !v.inside && !v.wounded && v.home >= 0 && v.lastGoal == v.home) ++n;
     }
     return n;
 }
 
 D2 Simulation::debugGuardOnDutyPost() const {
     for (const Villager& v : villagers_) {
+        if (!v.alive) continue;
         if (v.role != static_cast<uint8_t>(VillagerRole::Guard)) continue;
         if (v.unpaid || v.wounded || v.inside || v.work < 0 || v.lastGoal != v.work) continue;
         return villageBuildings_[static_cast<size_t>(v.work)].door;
@@ -768,26 +929,32 @@ D2 Simulation::debugVillagerPos(int i) const {
 }
 
 float Simulation::debugAverageLoyalty() const {
-    if (villagers_.empty()) return 0.0f;
+    int living = 0;
     float sum = 0.0f;
-    for (const Villager& v : villagers_) sum += v.loyalty;
-    return sum / static_cast<float>(villagers_.size());
+    for (const Villager& v : villagers_) {
+        if (!v.alive) continue;
+        sum += v.loyalty;
+        ++living;
+    }
+    return living > 0 ? sum / static_cast<float>(living) : 0.0f;
 }
 
 void Simulation::debugSetLoyalty(float val) {
-    for (Villager& v : villagers_) v.loyalty = clampf(val, -1.0f, 1.0f);
+    for (Villager& v : villagers_) {
+        if (v.alive) v.loyalty = clampf(val, -1.0f, 1.0f);
+    }
 }
 
 float Simulation::debugMerchantOpinion() const {
     for (const Villager& v : villagers_) {
-        if (v.merchant) return v.playerOpinion;
+        if (v.alive && v.merchant) return v.playerOpinion;
     }
     return 0.0f;
 }
 
 void Simulation::debugSetMerchantOpinion(float val) {
     for (Villager& v : villagers_) {
-        if (v.merchant) {
+        if (v.alive && v.merchant) {
             v.playerOpinion = clampf(val, -1.0f, 1.0f);
             break;
         }
@@ -813,7 +980,7 @@ void Simulation::debugSetGranaryGrain(int n) {
 int Simulation::debugHungryVillagers() const {
     int n = 0;
     for (const Villager& v : villagers_) {
-        if (v.hungry) ++n;
+        if (v.alive && v.hungry) ++n;
     }
     return n;
 }
@@ -841,6 +1008,7 @@ void Simulation::debugSetTreasuryStones(int n) {
 int Simulation::debugGuardsOnDuty() const {
     int n = 0;
     for (const Villager& v : villagers_) {
+        if (!v.alive) continue;
         if (v.role == static_cast<uint8_t>(VillagerRole::Guard) && v.work >= 0 && v.lastGoal == v.work) {
             ++n;
         }

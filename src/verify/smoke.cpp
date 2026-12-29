@@ -529,6 +529,124 @@ int runSmoke() {
         sim.debugSetClock(9.0f);
     }
 
+    // --- Lumberjack -> Timber -> Barricade Repair -> Wolf Tide chain --------
+    {
+        s.beginRun();
+        ck.check(sim.debugLumberjackAlive() && sim.debugTimberStock() == 18 &&
+                     sim.debugBarricadeIntegrity() == 100,
+                 "lumberjack starts alive with 18 timber and 100% barricades");
+
+        // Healthy chain: tide damages barricades 100 -> 65, Dawn harvest + Dusk
+        // repair restore them to >= 90.
+        sim.debugSetTreasuryStones(12);
+        sim.debugSetDay(2);
+        sim.debugSetClock(22.0f);
+        sim.debugFastForwardVillage(1.0f);
+        const int postTideBarricade = sim.debugBarricadeIntegrity();
+        sim.debugSetClock(5.0f);
+        sim.debugFastForwardVillage(1.0f);
+        sim.debugSetClock(18.0f);
+        sim.debugFastForwardVillage(1.0f);
+        ck.check(postTideBarricade == 65 && sim.debugBarricadeIntegrity() >= 90,
+                 "living lumberjack supplies timber to repair barricades (" +
+                     std::to_string(postTideBarricade) + "% -> " +
+                     std::to_string(sim.debugBarricadeIntegrity()) + "%)");
+
+        // Player kills the lumberjack with the Crescent Sabre (zero wanted meter).
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugSetGranaryGrain(60);
+        sim.debugSetTreasuryStones(12);
+        sim.debugSetClock(12.0f);
+        sim.debugFastForwardVillage(2.0f);
+        const D2 lpInit = sim.debugLumberjackPos();
+        sim.debugTeleportPlayer(lpInit.x - 1.1, lpInit.z);
+        const int enemiesBeforeKill = sim.debugEnemyCount();
+        for (int attempt = 0; attempt < 5 && sim.debugLumberjackAlive(); ++attempt) {
+            const D2 lp = sim.debugLumberjackPos();
+            sim.debugTeleportPlayer(lp.x - 1.1, lp.z);
+            sim.debugRestorePlayer();
+            SimCommand slash;
+            slash.hasAim = true;
+            slash.aimPoint = lp;
+            slash.attackPressed = true;
+            s.step(slash);
+            s.idle(24);
+        }
+        ck.check(!sim.debugLumberjackAlive() && sim.debugEnemyCount() == enemiesBeforeKill,
+                 "player can kill the lumberjack with no artificial wanted spawn (enemies " +
+                     std::to_string(enemiesBeforeKill) + " -> " +
+                     std::to_string(sim.debugEnemyCount()) + ")");
+
+        // Broken chain: dead lumberjack produces 0 timber at Dawn, Dusk drains
+        // remaining firewood to 0, leaving splintered barricades unrepaired.
+        sim.debugSetTimberStock(2);
+        sim.debugSetBarricadeIntegrity(45);
+        sim.debugSetClock(5.0f);
+        sim.debugFastForwardVillage(1.0f);
+        const int dawnTimber = sim.debugTimberStock();
+        sim.debugSetClock(18.0f);
+        sim.debugFastForwardVillage(1.0f);
+        ck.check(dawnTimber == 2 && sim.debugTimberStock() == 0 &&
+                     sim.debugBarricadeIntegrity() == 45,
+                 "dead lumberjack halts harvest and leaves barricades unrepaired (dawn=" +
+                     std::to_string(dawnTimber) + ", dusk=" +
+                     std::to_string(sim.debugTimberStock()) + ", barr=" +
+                     std::to_string(sim.debugBarricadeIntegrity()) + "%)");
+
+        // Downstream breach: even with paid guards, broken barricades let the
+        // next wolf tide force gates open, spawn 12+ wolves, and drop morale.
+        sim.debugSetTreasuryStones(12);
+        const float loyaltyBefore = sim.debugAverageLoyalty();
+        sim.debugSetDay(4);
+        sim.debugSetClock(22.0f);
+        sim.debugFastForwardVillage(1.0f);
+        const bool breached =
+            sim.debugWolfTideActive() && !sim.debugGatesClosed() && sim.debugTideWolves() >= 12;
+        sim.debugSetClock(5.0f);
+        sim.debugFastForwardVillage(1.0f);
+        ck.check(breached && sim.debugAverageLoyalty() < loyaltyBefore,
+                 "broken barricades cause wolf tide breach and morale drop (loyalty " +
+                     std::to_string(loyaltyBefore) + " -> " +
+                     std::to_string(sim.debugAverageLoyalty()) + ")");
+
+        // Legible causal dialogue reflects the missing lumberjack & empty sheds.
+        sim.debugSetGranaryGrain(60);
+        sim.debugSetTreasuryStones(12);
+        sim.debugSetClock(12.0f);
+        sim.debugFastForwardVillage(2.0f);
+        int witnessIdx = -1;
+        const auto& vs = sim.debugVillagers();
+        for (int i = 0; i < static_cast<int>(vs.size()); ++i) {
+            const re::Villager& v = vs[static_cast<size_t>(i)];
+            if (!v.alive || v.inside || v.wounded || v.hungry || v.unpaid) continue;
+            if (ddist(v.pos, sim.debugMerchantPos()) > 4.0 &&
+                ddist(v.pos, D2{ALTAR_X, ALTAR_Z}) > 6.0 &&
+                ddist(v.pos, sim.debugPavilionDoor()) > 6.0) {
+                witnessIdx = i;
+                break;
+            }
+        }
+        bool speechMentionsCause = false;
+        if (witnessIdx >= 0) {
+            const D2 vp = vs[static_cast<size_t>(witnessIdx)].pos;
+            sim.debugTeleportPlayer(vp.x + 0.6, vp.z + 0.4);
+            s.idle(2);
+            SimCommand talk;
+            talk.interactPressed = true;
+            s.step(talk);
+            const std::string& sp = sim.debugLastSpeech();
+            speechMentionsCause = sp.find("woodcutter") != std::string::npos ||
+                                  sp.find("timber") != std::string::npos ||
+                                  sp.find("barricade") != std::string::npos;
+        }
+        ck.check(witnessIdx >= 0 && speechMentionsCause,
+                 "villager dialogue reflects missing lumberjack/timber cause");
+
+        // Clean reset before Witness TPP checks.
+        s.beginRun();
+    }
+
     // --- True 3D Witness TPP camera & canonical move order ------------------
     {
         cam.setWorld(&sim.debugWorld());
