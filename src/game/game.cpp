@@ -224,7 +224,6 @@ void Game::beginRun() {
     lockedZoom_ = 1.28f;
     dayClock_ = 7.0f;
     dayNumber_ = 1;
-    simDayTick_ = 0;
     simSched_ = SimScheduler{};  // reset scheduler for a fresh run
 
     // --- register deterministic simulation systems in fixed order -------------
@@ -426,8 +425,6 @@ void Game::updateOverlay(float dt, const InputFrame& in) {
 // Debug / harness hooks
 // ============================================================================
 
-void Game::debugStartRun() { beginRun(); }
-
 void Game::debugSetPlayer(double x, double z) {
     player_.pos = {x, z};
     player_.vel = {0.0f, 0.0f};
@@ -479,13 +476,6 @@ void Game::debugRestorePlayer() {
     player_.essenceDelay = 0.0f;
 }
 
-Enemy* Game::debugFirstEnemy() {
-    for (Enemy& e : enemies_) {
-        if (e.alive) return &e;
-    }
-    return nullptr;
-}
-
 // ============================================================================
 // Playing update
 // ============================================================================
@@ -518,7 +508,6 @@ void Game::updatePlaying(float dt, const InputFrame& in) {
     updatePlayer(dt, in, aim);
     // Deterministic simulation systems run in fixed scheduler order.
     simSched_.tick(dt);
-    ++simDayTick_;
     if (state_ != ScreenState::Playing) return;
     world_.update(cam_.x, cam_.z, worldTime_);
     consumeWorldSpawns();
@@ -2132,12 +2121,6 @@ float Game::debugMaxBond() const {
     return m;
 }
 
-float Game::debugBond(int a, int b) const {
-    const size_t n = villagers_.size();
-    if (a < 0 || b < 0 || a >= static_cast<int>(n) || b >= static_cast<int>(n)) return 0.0f;
-    return bonds_[static_cast<size_t>(a) * n + static_cast<size_t>(b)];
-}
-
 int Game::debugGranaryGrain() const {
     return granaryIdx_ >= 0 ? villageBuildings_[static_cast<size_t>(granaryIdx_)].stock : 0;
 }
@@ -2174,13 +2157,6 @@ void Game::debugSetTreasuryStones(int n) {
     if (treasuryIdx_ >= 0) {
         villageBuildings_[static_cast<size_t>(treasuryIdx_)].stock = std::clamp(n, 0, TREASURY_STONE_CAP);
     }
-}
-
-int Game::debugKeeperCarry() const {
-    for (const Villager& v : villagers_) {
-        if (v.keeper) return v.carry;
-    }
-    return -1;
 }
 
 int Game::debugGuardsOnDuty() const {

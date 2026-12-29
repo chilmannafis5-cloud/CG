@@ -391,7 +391,6 @@ public:
     void render();
 
     // --- deterministic test / harness hooks (used by --smoke) ----------------
-    void debugStartRun();
     Player& debugPlayer() { return player_; }
     const Player& debugPlayer() const { return player_; }
     void debugSetPlayer(double x, double z);
@@ -403,7 +402,6 @@ public:
     int debugStones() const { return stones_; }
     int debugKills() const { return kills_; }
     int debugProjectileCount() const { return static_cast<int>(projectiles_.size()); }
-    float debugPlayTime() const { return playTime_; }
     CameraMode debugCameraMode() const { return cameraMode_; }
     float debugCameraYaw() const { return cam_.yaw; }
     float debugZoom() const { return cam_.targetZoom; }
@@ -417,14 +415,12 @@ public:
     int debugChunkCount() const { return world_.loadedChunks(); }
     bool debugAltarNearby() const { return altarNearby_; }
     bool debugHelpVisible() const { return helpVisible_; }
-    Enemy* debugFirstEnemy();
     Enemy* debugLastEnemy() { return enemies_.empty() ? nullptr : &enemies_.back(); }
     int debugVillagerCount() const { return static_cast<int>(villagers_.size()); }
     bool debugMerchantNearby() const { return merchantNearby_; }
     const std::string& debugLastSpeech() const { return lastSpeech_; }
     bool debugMarketDay() const { return marketDay_; }
     D2 debugMerchantPos() const;
-    float debugClockHour() const { return dayClock_; }
     void debugSetClock(float hour) {
         dayClock_ = hour;
         lastVillagePhase_ = -1;  // force the phase entry event to be evaluated
@@ -433,7 +429,6 @@ public:
     int debugTreasuryStones() const;
     void debugSetWellStones(int n);
     void debugSetTreasuryStones(int n);
-    int debugKeeperCarry() const;
     int debugUnpaidGuards() const { return unpaidGuards_; }
     bool debugAcademyHalted() const { return academyHalted_; }
     int debugGuardsOnDuty() const;
@@ -445,7 +440,6 @@ public:
     float debugAverageLoyalty() const;
     void debugSetLoyalty(float val);
     float debugMaxBond() const;
-    float debugBond(int a, int b) const;
     int debugGranaryGrain() const;
     void debugSetGranaryGrain(int n);
     int debugHungryVillagers() const;
@@ -621,7 +615,6 @@ private:
     // Fixed system order every tick so the simulation is order-independent and
     // reproducible. Registered in beginRun(); ticked in updatePlaying().
     SimScheduler simSched_;
-    uint64_t simDayTick_ = 0;  // monotonic tick counter for PRNG streamTick
 
     // Bit-stable fingerprint of the entire simulation state. Same seed +
     // same actions must produce the same hash; used by --smoke and replays.
