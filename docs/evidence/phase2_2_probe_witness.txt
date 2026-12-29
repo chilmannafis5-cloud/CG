@@ -1,0 +1,20 @@
+PHASE 2.2: CANDIDATE A TRUE 3D WITNESS PROBE SUITE
+Window: vsync OFF, fixed sim dt = 1/60 s
+[PASS] Probe 1: Gate/Street Follow (framing, low-angle, yaw, step, FOV) (frames=245 band=100.0% H=[11.2%..11.6%] low=0 p95Yaw=0.00 maxStep=0.088 fovSnap=0)
+[PASS] Probe 2: Continuous Doorway Transition (zero swap/jump/stall) (in=1 out=1 maxJump=0.0883 maxMs=23.76 solid=0 clip=0)
+[PASS] Probe 3: Interior Constraint (wall clearance, near-plane, no voids) (frames=480 solid=0 clip=0 outAir=0 low=0)
+[PASS] Probe 4: Occlusion Sweep (<=250ms, >=98% visible, 0 flicker) (vis=100.0% maxFull=0.0ms resp=0.0ms flicker=0)
+[PASS] Probe 5: Geometry-Driven Reveal (no jump, no FOV snap) (maxStep=0.135 fovSnap=0)
+[PASS] Probe 6: Corner Trap (0 solid, 0 near-clip, 0 void leaks) (solid=0 clip=0 outAir=0)
+  viewport 960x540: H=12.3% anchor=0.66 band=OK
+  viewport 1280x720: H=12.3% anchor=0.66 band=OK
+  viewport 1920x1080: H=12.3% anchor=0.66 band=OK
+  viewport 1280x800: H=12.3% anchor=0.66 band=OK
+  viewport 2560x1080: H=12.3% anchor=0.66 band=OK
+  viewport 1024x768: H=12.3% anchor=0.66 band=OK
+[PASS] Probe 7a: 6-viewport aspect matrix (incl. 16:10, 21:9, 4:3)
+[PASS] Probe 7b (Q5 Perf 1280x720): p95<=16.7ms & max<=33.0ms (p50=5.22ms p95=8.85ms max=12.36ms mean=5.66ms)
+[PASS] Probe 7c (Q5 Perf 1920x1080): p95<=16.7ms & max<=33.0ms (p50=8.95ms p95=12.25ms max=23.03ms mean=9.18ms)
+[PASS] Probe 8: Weather & Doorway Transition (max frame <= 33.0 ms) (maxMs=17.88 p95=11.90)
+[PASS] Probe 10: 100-Cycle Camera Soak (0 NaN, RSS<=5%, p95 drift<=10%) (cycles=100 nan=0 rssGrowth=-10.71% earlyP95=11.84ms lateP95=8.08ms drift=-31.8%)
+PROBE WITNESS RESULT: 11 passed, 0 failed

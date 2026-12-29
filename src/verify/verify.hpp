@@ -13,3 +13,4 @@ int runCapture(re::Game& game, const std::string& dir);
 int runSoak(int days);
 int runProbeCameraIndependence();
 int runProofSliceTest();
+int runProbeWitness();

@@ -31,11 +31,18 @@ set(REVEREND_SOURCES
     src/verify/soak.cpp
     src/verify/probe_camind.cpp
     src/verify/slice_test.cpp
+    src/witness/witness_camera.cpp
+    src/witness/witness_scene.cpp
+    src/witness/witness_mode.cpp
+    src/verify/probe_witness.cpp
 )
 
 add_executable(reverend_engine ${REVEREND_SOURCES})
 target_include_directories(reverend_engine PRIVATE src)
 target_link_libraries(reverend_engine PRIVATE raylib)
+if(WIN32)
+    target_link_libraries(reverend_engine PRIVATE psapi)
+endif()
 target_compile_options(reverend_engine PRIVATE
     $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra -Wpedantic>
 )

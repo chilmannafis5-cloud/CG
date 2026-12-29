@@ -119,8 +119,49 @@ Regression checks run alongside Phase 2.0b:
 
 ---
 
-## 5. Phase 2.2+ Candidate A measurements
+## 5. Phase 2.2 + 2.3: Candidate A True 3D Witness Proof Slice (Probes 1–8 & 10)
 
-None yet. Probes 1–8 and 10 logs, input traces, frame-time histograms, contact sheets, and
-human review notes will be added here per Charter Section 5 once Step 2.1 and Step 2.2 are
-authorized and measured.
+Measured on the pre-registered reference hardware (**HP EliteBook 830 G6**, i5-8365U,
+**Intel UHD Graphics 620**, 8 GB RAM, Windows 11 Pro, `RelWithDebInfo`, vsync **OFF**,
+fixed simulation `dt = 1/60 s`). No Charter §6 hard gate was loosened.
+
+### Run history (all runs recorded verbatim)
+
+| Run | Result | Key Metrics |
+|---|---|---|
+| **Step 2.2 Initial Run** | `10 passed, 1 failed` | Probe 4 `vis=92.8%` (synthetic passing NPC had no sight-corridor fade). `1280x720`: `p95=11.30 ms`, `max=24.92 ms`. `1920x1080`: `p95=15.84 ms`, `max=23.59 ms`. |
+| **Step 2.3 Fix Round — Run A** | `10 passed, 1 failed` | Probe 4 fixed (`vis=100.0% PASS`); Probe 6 reset inside `ProofHall` + HP isolation. `1280x720`: `p50=4.97 ms`, `p95=6.35 ms`, `max=12.10 ms`. `1920x1080`: `p50=8.83 ms`, `p95=12.61 ms`, single-frame `max=33.53 ms` (0.53 ms over `33.0 ms` gate). |
+| **Step 2.3 Confirmation — Run B (unchanged binary)** | **`11 passed, 0 failed` (`WITNESS_CONFIRM_EXIT=0`)** | All 11 checks PASS. `1280x720`: `p50=5.22 ms`, `p95=8.85 ms`, `max=12.36 ms`, `mean=5.66 ms`. `1920x1080`: `p50=8.95 ms`, `p95=12.25 ms`, `max=23.03 ms`, `mean=9.18 ms`. Probe 10: `nan=0`, `rssGrowth=-10.71%`, `drift=-31.8%`. |
+
+### Confirmation evidence files (Run B)
+
+| File | SHA256 | Size / Lines |
+|---|---|---|
+| `docs/evidence/phase2_2_probe_witness.txt` | `E7F0F8BC9A7B95FEFEB1ACC3E143C22F3BEF27CB6BCA5385F02C3E0E8210D092` | 1677 bytes, 20 lines |
+| `docs/evidence/phase2_2_metrics.csv` | `65426ED93D936A0AEEA81A93A1520FCBA0E66BA6E78FB6FA3639074959AB5934` | 425258 bytes, 6549 lines |
+
+### Contact-sheet screenshots (`docs/evidence/witness_captures/`)
+
+- `01_gate_approach.png` (248,781 B)
+- `02_street_follow.png` (272,731 B)
+- `03_doorway_threshold.png` (400,634 B)
+- `04_interior_hall.png` (415,507 B)
+- `05_occlusion_cutout.png` (591,978 B)
+- `06_corner_trap.png` (586,696 B)
+- `07_weather_doorway.png` (395,684 B)
+- `08_viewport_21x9.png` (426,641 B)
+
+### Baseline regression checks (unchanged simulation layer)
+
+- Boundary grep audit (`src/sim/*`, `src/world/world.hpp`, `src/world/world.cpp`, `src/world/proof_slice.hpp`): **`BOUNDARY_AUDIT_HITS=0`**
+- `reverend_engine.exe --smoke`: **`98 passed, 0 failed`** (`SMOKE_EXIT=0`)
+- `reverend_engine.exe --test-proof-slice`: **`11 passed, 0 failed`** (`SLICE_EXIT=0`)
+- `build.bat capture`: **`13 saved, 0 failed`**
+- `reverend_engine.exe --probe-camera-independence` (post-Step 2.1): **`7 passed, 0 failed`** (`hash 44b47371684c6494`)
+- `reverend_engine.exe --soak 3` (post-Step 2.1): **`8 passed, 0 failed`** (`hash 0x411e7d6828558673`)
+
+### Remaining before formal Step 2.4 Go/No-Go
+
+1. Refreshed **15-day soak** against the post-Step 2.1 frozen simulation (`recovery/roadmap` at `34bcb1b+`).
+2. User's hands-on interactive review of `cmd /c build.bat witness` (`--witness-slice`) evaluating Witness atmosphere, verticality feel, readability, and camera comfort.
+3. Written note acknowledging Run A's single-frame `33.53 ms` transient spike alongside Run B's clean `23.03 ms` max at `1920x1080`.

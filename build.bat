@@ -105,5 +105,25 @@ if "%~1"=="test-proof-slice" (
     popd
     exit /b 0
 )
+if "%~1"=="witness" (
+    pushd "%ROOT%build"
+    "%EXE%" --witness-slice
+    if errorlevel 1 (
+        popd
+        exit /b 1
+    )
+    popd
+    exit /b 0
+)
+if "%~1"=="probe-witness" (
+    pushd "%ROOT%build"
+    "%EXE%" --probe-witness
+    if errorlevel 1 (
+        popd
+        exit /b 1
+    )
+    popd
+    exit /b 0
+)
 
 endlocal

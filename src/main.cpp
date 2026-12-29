@@ -24,6 +24,7 @@
 #include "rlgl.h"
 #include "verify/verify.hpp"
 #include "verify/harness.hpp"
+#include "witness/witness_mode.hpp"
 
 namespace {
 
@@ -175,6 +176,8 @@ void printUsage() {
     std::printf("  reverend_engine --soak [days]               headless multi-day soak, 1-60 (default 15)\n");
     std::printf("  reverend_engine --probe-camera-independence headless Phase 2 Probe 9\n");
     std::printf("  reverend_engine --test-proof-slice          headless Phase 2.1 slice self-test\n");
+    std::printf("  reverend_engine --witness-slice             interactive Candidate A 3D Witness slice\n");
+    std::printf("  reverend_engine --probe-witness             windowed Phase 2.2 Probes 1-8 & 10 (vsync off)\n");
 }
 
 }  // namespace
@@ -185,6 +188,8 @@ int main(int argc, char** argv) {
     bool soak = false;
     bool probeCamInd = false;
     bool proofSliceTest = false;
+    bool witnessSlice = false;
+    bool probeWitness = false;
     int soakDays = 15;
     std::string captureDir;
 
@@ -226,6 +231,10 @@ int main(int argc, char** argv) {
             probeCamInd = true;
         } else if (arg == "--test-proof-slice") {
             proofSliceTest = true;
+        } else if (arg == "--witness-slice") {
+            witnessSlice = true;
+        } else if (arg == "--probe-witness") {
+            probeWitness = true;
         } else if (arg == "--help" || arg == "-h") {
             printUsage();
             return 0;
@@ -240,18 +249,20 @@ int main(int argc, char** argv) {
     // HIGHDPI: on scaled displays the framebuffer renders at the physical pixel
     // density (crisp text and vector edges) while layout/input stay in logical
     // coordinates.
-    unsigned int flags =
-        FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI;
+    unsigned int flags = FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT;
+    if (!probeWitness) flags |= FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI;
     if (smoke || soak || probeCamInd || proofSliceTest) flags |= FLAG_WINDOW_HIDDEN;
     SetConfigFlags(flags);
-    InitWindow(1280, 720, "Reverend Engine");
+    InitWindow(1280, 720, witnessSlice ? "Witness Slice - 3D" : "Reverend Engine");
     if (!IsWindowReady()) {
         std::printf("error: could not create a window / OpenGL context\n");
         return 1;
     }
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);
-    if (!smoke && !capture && !soak && !probeCamInd && !proofSliceTest) SetTargetFPS(60);
+    if (!smoke && !capture && !soak && !probeCamInd && !proofSliceTest && !probeWitness) {
+        SetTargetFPS(60);
+    }
 
     int exitCode = 0;
     if (smoke) {
@@ -295,6 +306,18 @@ int main(int argc, char** argv) {
 
     if (proofSliceTest) {
         exitCode = runProofSliceTest();
+        CloseWindow();
+        return exitCode;
+    }
+
+    if (witnessSlice) {
+        exitCode = re::witness::runWitnessInteractive();
+        CloseWindow();
+        return exitCode;
+    }
+
+    if (probeWitness) {
+        exitCode = runProbeWitness();
         CloseWindow();
         return exitCode;
     }
