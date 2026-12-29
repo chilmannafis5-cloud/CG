@@ -5,9 +5,9 @@
 //   Title -> Gu Yue Village -> gather 5 Primeval Stones -> offer them at the
 //   Spirit Gu Altar -> Aperture Refined (victory) / Aperture Shattered (defeat)
 //
-// The Game class spans three translation units: game.cpp (core loop, player,
-// enemies), game_village.cpp (the village simulation slice) and
-// game_render.cpp (all presentation).
+// The Game class spans four translation units: game.cpp (core loop, player,
+// enemies), game_village.cpp (the village simulation), game_render.cpp (world
+// presentation) and game_ui.cpp (UI and overlays).
 //
 // Camera: [C]/[Tab] toggles between Locked (ARPG, follows Fang Yuan) and RTS
 // (free-pan, zoom-out, right-click move orders). Movement, combat and world
