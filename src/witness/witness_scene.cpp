@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "raymath.h"
 #include "rlgl.h"
 #include "world/proof_slice.hpp"
 
@@ -28,8 +29,10 @@ out vec4 fragColor;
 void main() {
     vec4 wp = matModel * vec4(vertexPosition, 1.0);
     fragWorldPos = wp.xyz;
-    // Transform normal using upper-left 3x3 (orthogonal rotation * uniform/non-uniform safe approx)
-    mat3 nmat = transpose(inverse(mat3(matModel)));
+    // Orthogonal normal transform (avoids per-vertex 3x3 matrix inverse).
+    mat3 nmat = mat3(normalize(matModel[0].xyz),
+                     normalize(matModel[1].xyz),
+                     normalize(matModel[2].xyz));
     fragNormal = normalize(nmat * vertexNormal);
     fragColor = vertexColor;
     gl_Position = mvp * vec4(vertexPosition, 1.0);
@@ -45,23 +48,23 @@ in vec4 fragColor;
 uniform vec4 colDiffuse;
 uniform vec3 uViewPos;
 uniform float uCutoutAlpha;
-uniform float uTime;
+uniform float uFlicker;
 uniform float uFogDensity;
 uniform vec3 uFogColor;
 
 out vec4 finalColor;
 
+const float kBayer[16] = float[16](
+     0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,
+    12.0/16.0,  4.0/16.0, 14.0/16.0,  6.0/16.0,
+     3.0/16.0, 11.0/16.0,  1.0/16.0,  9.0/16.0,
+    15.0/16.0,  7.0/16.0, 13.0/16.0,  5.0/16.0
+);
+
 // 4x4 Bayer ordered dither threshold in [0, 1).
 float bayer4x4(vec2 p) {
-    ivec2 ip = ivec2(mod(floor(p), 4.0));
-    int idx = ip.y * 4 + ip.x;
-    float m[16] = float[16](
-         0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,
-        12.0/16.0,  4.0/16.0, 14.0/16.0,  6.0/16.0,
-         3.0/16.0, 11.0/16.0,  1.0/16.0,  9.0/16.0,
-        15.0/16.0,  7.0/16.0, 13.0/16.0,  5.0/16.0
-    );
-    return m[idx];
+    ivec2 ip = ivec2(p) & 3;
+    return kBayer[ip.y * 4 + ip.x];
 }
 
 void main() {
@@ -89,35 +92,37 @@ void main() {
     vec3 lit = baseCol * (ambient + vec3(0.28, 0.32, 0.35) * ndl);
 
     // Five rationed warm amber lantern lights (2 gate, 1 doorway, 2 interior hearth).
-    float flicker = 0.94 + 0.06 * sin(uTime * 4.3 + fragWorldPos.x * 0.4);
     vec3 warmCol = vec3(1.0, 0.68, 0.34);
-    vec3 lamps[5];
-    lamps[0] = vec3(-4.2, -3.5, 110.9);  // South Gate west lantern
-    lamps[1] = vec3( 4.2, -3.5, 110.9);  // South Gate east lantern
-    lamps[2] = vec3(-6.4, -5.0,  98.0);  // ProofHall doorway lantern
-    lamps[3] = vec3(-14.6, -5.4, 95.3);  // Interior north hearth/lantern
-    lamps[4] = vec3(-14.6, -5.4, 100.7); // Interior south hearth/lantern
+    const vec3 lamps[5] = vec3[5](
+        vec3(-4.2, -3.5, 110.9),  // South Gate west lantern
+        vec3( 4.2, -3.5, 110.9),  // South Gate east lantern
+        vec3(-6.4, -5.0,  98.0),  // ProofHall doorway lantern
+        vec3(-14.6, -5.4, 95.3),  // Interior north hearth/lantern
+        vec3(-14.6, -5.4, 100.7)  // Interior south hearth/lantern
+    );
 
     for (int i = 0; i < 5; ++i) {
         vec3 toL = lamps[i] - fragWorldPos;
         float dist2 = dot(toL, toL);
         if (dist2 < 196.0) {
-            float d = sqrt(dist2);
-            vec3 L = toL / max(d, 0.01);
+            float invD = inversesqrt(max(dist2, 0.0001));
+            vec3 L = toL * invD;
             float diff = max(dot(N, L), 0.25); // gentle wrap for timber glow
             float att = 1.0 / (1.0 + 0.14 * dist2);
             float strength = (i >= 3) ? 1.55 : 1.15;
-            lit += baseCol * warmCol * (diff * att * strength * flicker);
+            lit += baseCol * warmCol * (diff * att * strength * uFlicker);
         }
     }
 
     // Subtle cold rim light for silhouette readability against dark mist.
-    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);
+    float r = 1.0 - max(dot(N, V), 0.0);
+    float rim = r * r * r;
     lit += vec3(0.06, 0.09, 0.11) * rim;
 
     // Dense exponential distance + low-lying height mist.
     float distCam = length(uViewPos - fragWorldPos);
-    float distFog = 1.0 - exp(-pow(distCam * uFogDensity, 1.55));
+    float fz = distCam * uFogDensity;
+    float distFog = 1.0 - exp(-fz * fz * 1.15);
     float heightFactor = exp(-max(0.0, fragWorldPos.y + 8.0) * 0.11);
     float fog = clamp(distFog * (0.72 + 0.38 * heightFactor), 0.0, 0.96);
 
@@ -159,7 +164,7 @@ bool WitnessScene::init() {
 
     locViewPos_ = GetShaderLocation(shader_, "uViewPos");
     locCutoutAlpha_ = GetShaderLocation(shader_, "uCutoutAlpha");
-    locTime_ = GetShaderLocation(shader_, "uTime");
+    locFlicker_ = GetShaderLocation(shader_, "uFlicker");
     locFogDensity_ = GetShaderLocation(shader_, "uFogDensity");
     locFogColor_ = GetShaderLocation(shader_, "uFogColor");
 
@@ -190,7 +195,11 @@ void WitnessScene::drawBox(Vector3 bmin, Vector3 bmax, Color tint, float cutoutA
 
 void WitnessScene::drawBoxCenter(Vector3 center, Vector3 size, Color tint, float cutoutAlpha,
                                  float rotX, float rotY, float rotZ) {
-    SetShaderValue(shader_, locCutoutAlpha_, &cutoutAlpha, SHADER_UNIFORM_FLOAT);
+    if (std::fabs(cutoutAlpha - lastCutoutAlpha_) > 1e-4f) {
+        SetShaderValue(shader_, locCutoutAlpha_, &cutoutAlpha, SHADER_UNIFORM_FLOAT);
+        lastCutoutAlpha_ = cutoutAlpha;
+    }
+    unitCube_.transform = MatrixIdentity();
     if (std::fabs(rotX) > 1e-4f) {
         DrawModelEx(unitCube_, center, {1.0f, 0.0f, 0.0f}, rotX, size, tint);
     } else if (std::fabs(rotZ) > 1e-4f) {
@@ -200,9 +209,22 @@ void WitnessScene::drawBoxCenter(Vector3 center, Vector3 size, Color tint, float
     }
 }
 
+void WitnessScene::drawBoxMatrix(const Matrix& worldMat, Color tint, float cutoutAlpha) {
+    if (std::fabs(cutoutAlpha - lastCutoutAlpha_) > 1e-4f) {
+        SetShaderValue(shader_, locCutoutAlpha_, &cutoutAlpha, SHADER_UNIFORM_FLOAT);
+        lastCutoutAlpha_ = cutoutAlpha;
+    }
+    unitCube_.transform = worldMat;
+    DrawModel(unitCube_, {0.0f, 0.0f, 0.0f}, 1.0f, tint);
+    unitCube_.transform = MatrixIdentity();
+}
+
 void WitnessScene::drawCyl(float x, float z, float yMin, float yMax, float radius, Color tint,
                            float cutoutAlpha) {
-    SetShaderValue(shader_, locCutoutAlpha_, &cutoutAlpha, SHADER_UNIFORM_FLOAT);
+    if (std::fabs(cutoutAlpha - lastCutoutAlpha_) > 1e-4f) {
+        SetShaderValue(shader_, locCutoutAlpha_, &cutoutAlpha, SHADER_UNIFORM_FLOAT);
+        lastCutoutAlpha_ = cutoutAlpha;
+    }
     const float h = yMax - yMin;
     DrawModelEx(unitCyl_, {x, yMin, z}, {0.0f, 1.0f, 0.0f}, 0.0f, {radius, h, radius}, tint);
 }
@@ -382,40 +404,19 @@ void WitnessScene::drawProofHall(const WitnessCamera& cam) {
 
 void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim, double worldTime) {
     const float y0 = kTerraceY;
-    const auto drawHuman = [&](float x, float z, float facingRad, float stride, Color robe,
-                               Color trim, float heightScale, bool guardPose, bool holdBlade,
-                               float cutoutAlpha = 1.0f) {
-        const float deg = -facingRad * (180.0f / 3.14159265f) + 90.0f;
-        const float bob = std::fabs(std::sin(stride)) * 0.04f;
-        // Boots / lower robe skirt.
-        drawCyl(x, z, y0, y0 + 0.88f * heightScale, 0.25f, mulShade(robe, 0.82f), cutoutAlpha);
-        // Torso.
-        drawBoxCenter({x, y0 + (1.14f + bob) * heightScale, z},
-                      {0.46f, 0.62f * heightScale, 0.26f}, robe, cutoutAlpha, 0.0f, deg);
-        // Sash belt.
-        drawBoxCenter({x, y0 + (0.90f + bob) * heightScale, z},
-                      {0.49f, 0.11f * heightScale, 0.29f}, trim, cutoutAlpha, 0.0f, deg);
-        // Head + dark topknot.
-        drawCyl(x, z, y0 + (1.43f + bob) * heightScale, y0 + (1.70f + bob) * heightScale, 0.15f,
-                {192, 168, 146, 255}, cutoutAlpha);
-        drawCyl(x, z, y0 + (1.66f + bob) * heightScale, y0 + (1.75f + bob) * heightScale, 0.12f,
-                {32, 32, 34, 255}, cutoutAlpha);
-        // Crescent sabre for player (restrained pale steel, zero neon glow).
-        if (holdBlade) {
-            const float fx = std::cos(facingRad);
-            const float fz = std::sin(facingRad);
-            const float side = guardPose ? 0.18f : 0.34f;
-            const float bx = x + fx * (guardPose ? 0.38f : 0.18f) - fz * side;
-            const float bz = z + fz * (guardPose ? 0.38f : 0.18f) + fx * side;
-            drawBoxCenter({bx, y0 + (1.12f + bob) * heightScale, bz},
-                          {0.06f, 0.08f, 1.15f}, {182, 194, 200, 255}, cutoutAlpha, 0.0f, deg);
-        }
+    const float dt = (lastWorldTime_ > 0.0 && worldTime >= lastWorldTime_)
+                         ? std::clamp(static_cast<float>(worldTime - lastWorldTime_), 0.001f, 0.05f)
+                         : (1.0f / 60.0f);
+    lastWorldTime_ = worldTime;
+
+    const RigBoxDrawFn rigDraw = [this](const Matrix& m, Color tint, float alpha) {
+        drawBoxMatrix(m, tint, alpha);
     };
 
-    // Player (1.75 m tall, muted indigo/slate cultivator robe + restrained cinnabar sash).
+    // Articulated player rig (exponential pose damping, zero pop transitions).
     const Player& pl = sim.debugPlayer();
-    drawHuman(static_cast<float>(pl.pos.x), static_cast<float>(pl.pos.z), pl.facing, pl.stepPhase,
-              {44, 62, 68, 255}, {146, 56, 46, 255}, 1.0f, pl.blocking, true, 1.0f);
+    playerRig_.update(pl, dt, worldTime);
+    playerRig_.draw(rigDraw, pl, y0, 1.0f);
 
     // Precompute camera -> player ray for foreground NPC sight-corridor fading.
     const Vector3 cp = cam.raylibCamera().position;
@@ -425,37 +426,40 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
     const Vector3 segDir = segLen > 0.05f ? Vector3{seg.x / segLen, seg.y / segLen, seg.z / segLen}
                                           : Vector3{0.0f, 0.0f, 1.0f};
 
-    // Visible villagers near the slice (only !v.inside).
+    // Articulated visible villagers near the slice (only !v.inside).
     for (const Villager& v : sim.debugVillagers()) {
         if (v.inside) continue;
         if (std::fabs(v.pos.z - 98.0) > 40.0 || std::fabs(v.pos.x) > 45.0) continue;
-        Color robe{92, 82, 68, 255};
-        if (v.role == static_cast<uint8_t>(VillagerRole::Guard)) robe = {72, 62, 58, 255};
-        else if (v.role == static_cast<uint8_t>(VillagerRole::Elder)) robe = {66, 74, 72, 255};
-        else if (v.role == static_cast<uint8_t>(VillagerRole::Farmer)) robe = {86, 82, 62, 255};
         float npcAlpha = 1.0f;
         if (segLen > 0.2f &&
             rayIntersectsCylinderY(cp, segDir, segLen - 0.1f, static_cast<float>(v.pos.x),
                                    static_cast<float>(v.pos.z), y0, y0 + 1.70f, 0.35f)) {
             npcAlpha = std::min(0.28f, cam.npcCutoutAlpha());
         }
-        drawHuman(static_cast<float>(v.pos.x), static_cast<float>(v.pos.z), v.facing, v.phase,
-                  robe, {122, 108, 86, 255}, 0.96f, false, false, npcAlpha);
+        drawVillagerRig(rigDraw, v, y0, npcAlpha);
     }
 
-    // Enemies (Bloodfang Hound: low-slung dark quadruped silhouette).
+    // Articulated enemies (Bloodfang Hound with windup crouch / lunge / stride).
     for (const Enemy& e : sim.debugEnemies()) {
-        if (!e.alive) continue;
+        if (!e.alive && e.deathT > 1.8f) continue;
         if (std::fabs(e.pos.z - 98.0) > 45.0 || std::fabs(e.pos.x) > 45.0) continue;
-        const float ex = static_cast<float>(e.pos.x);
-        const float ez = static_cast<float>(e.pos.z);
-        const float deg = -e.facing * (180.0f / 3.14159265f) + 90.0f;
-        const float pulse = std::sin(static_cast<float>(worldTime) * 3.0f + ex) * 0.03f;
-        drawBoxCenter({ex, y0 + 0.56f + pulse, ez}, {0.56f, 0.48f, 1.28f}, {56, 46, 44, 255},
-                      1.0f, 0.0f, deg);
-        drawBoxCenter({ex + std::cos(e.facing) * 0.55f, y0 + 0.72f,
-                       ez + std::sin(e.facing) * 0.55f},
-                      {0.34f, 0.30f, 0.42f}, {44, 36, 36, 255}, 1.0f, 0.0f, deg);
+        drawHoundRig(rigDraw, e, y0, worldTime);
+    }
+
+    // Restrained pale moon-jade 3D projectile crescents (zero neon bloom per Charter §2).
+    for (const Projectile& pr : sim.debugProjectiles()) {
+        if (!pr.alive) continue;
+        const float u = clamp01(pr.t);
+        const D2 q = pr.path.at(u);
+        const float py = y0 + 0.85f + std::sin(PI * u) * pr.height;
+        const D2 d0 = pr.path.at(std::max(0.0f, u - 0.03f));
+        const D2 d1 = pr.path.at(std::min(1.0f, u + 0.03f));
+        const float yawDeg = -std::atan2(static_cast<float>(d1.z - d0.z),
+                                         static_cast<float>(d1.x - d0.x)) *
+                                 (180.0f / 3.14159265f) +
+                             90.0f;
+        drawBoxCenter({static_cast<float>(q.x), py, static_cast<float>(q.z)},
+                      {0.62f, 0.10f, 0.22f}, {168, 206, 204, 255}, 1.0f, 0.0f, yawDeg);
     }
 }
 
@@ -489,11 +493,13 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
     const Camera3D& rc = cam.raylibCamera();
     const float viewPos[3] = {rc.position.x, rc.position.y, rc.position.z};
     const float t = static_cast<float>(worldTime);
+    const float flicker = 0.94f + 0.06f * std::sin(t * 4.3f);
     const float fogDensity = 0.021f;
     const float fogColor[3] = {0.102f, 0.141f, 0.165f};
 
+    lastCutoutAlpha_ = -1.0f;
     SetShaderValue(shader_, locViewPos_, viewPos, SHADER_UNIFORM_VEC3);
-    SetShaderValue(shader_, locTime_, &t, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(shader_, locFlicker_, &flicker, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, locFogDensity_, &fogDensity, SHADER_UNIFORM_FLOAT);
     SetShaderValue(shader_, locFogColor_, fogColor, SHADER_UNIFORM_VEC3);
 
@@ -549,8 +555,8 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
         std::snprintf(line, sizeof(line), "Pos: (%.2f, %.2f)  Gates: %s",
                       pl.pos.x, pl.pos.z, cam.gatesClosed() ? "CLOSED" : "OPEN");
         DrawText(line, tx + 10, ty + 64, static_cast<int>(11.0f * s), {190, 202, 204, 230});
-        DrawText("WASD move | Z/X yaw | F3 HUD | Esc quit", tx + 10, ty + 84,
-                 static_cast<int>(10.0f * s), {150, 160, 162, 210});
+        DrawText("WASD|MMB/Tab look|Z/X yaw|R rise|F3|Esc", tx + 10,
+                 ty + 84, static_cast<int>(10.0f * s), {150, 160, 162, 210});
     }
 }
 

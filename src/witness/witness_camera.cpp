@@ -614,21 +614,38 @@ WitnessMetrics WitnessCamera::evaluateFramingAt(Vector3 subjectFeetPos, int view
 }
 
 void WitnessCamera::update(float dt, Vector3 subjectFeetPos, float manualYawAxis,
-                           bool hasNpc, Vector3 npcFeetPos) {
+                           bool hasNpc, Vector3 npcFeetPos, float mouseYawDeltaDeg,
+                           bool autoFollowHeading, Vector3 moveVelXZ) {
     if (!initialized_) {
         reset(subjectFeetPos, yawDeg_);
         return;
     }
     const float safeDt = std::max(1e-4f, dt);
 
-    // Rate-limited yaw (strictly <= kMaxYawSpeedDeg).
+    // Rate-limited yaw (strictly <= kMaxYawSpeedDeg for automated/auto-follow;
+    // direct mouse orbit applies immediately for responsive interactive feel).
     const float prevYaw = yawDeg_;
-    if (std::fabs(manualYawAxis) > 0.01f) {
-        desiredYawDeg_ = wrapDeg180(desiredYawDeg_ + manualYawAxis * kMaxYawSpeedDeg * safeDt);
+    if (std::fabs(mouseYawDeltaDeg) > 1e-4f) {
+        desiredYawDeg_ = wrapDeg180(desiredYawDeg_ + mouseYawDeltaDeg);
+        const float mAlpha = 1.0f - std::exp(-18.0f * safeDt);
+        yawDeg_ = wrapDeg180(yawDeg_ + wrapDeg180(desiredYawDeg_ - yawDeg_) * mAlpha);
+    } else {
+        if (std::fabs(manualYawAxis) > 0.01f) {
+            desiredYawDeg_ = wrapDeg180(desiredYawDeg_ + manualYawAxis * kMaxYawSpeedDeg * safeDt);
+        } else if (autoFollowHeading) {
+            const float spd2 = moveVelXZ.x * moveVelXZ.x + moveVelXZ.z * moveVelXZ.z;
+            if (spd2 > 0.64f) {
+                // Place camera behind player's travel direction (-moveVelXZ).
+                const float targetYaw =
+                    std::atan2(-moveVelXZ.x, -moveVelXZ.z) * (180.0f / kPi);
+                const float err = wrapDeg180(targetYaw - desiredYawDeg_);
+                desiredYawDeg_ = wrapDeg180(desiredYawDeg_ + err * std::min(1.0f, 1.4f * safeDt));
+            }
+        }
+        const float dyaw = wrapDeg180(desiredYawDeg_ - yawDeg_);
+        const float maxStepYaw = kMaxYawSpeedDeg * safeDt;
+        yawDeg_ = wrapDeg180(yawDeg_ + std::clamp(dyaw, -maxStepYaw, maxStepYaw));
     }
-    const float dyaw = wrapDeg180(desiredYawDeg_ - yawDeg_);
-    const float maxStepYaw = kMaxYawSpeedDeg * safeDt;
-    yawDeg_ = wrapDeg180(yawDeg_ + std::clamp(dyaw, -maxStepYaw, maxStepYaw));
     const float actualYawSpeed = std::fabs(wrapDeg180(yawDeg_ - prevYaw)) / safeDt;
 
     const float r = yawDeg_ * kDeg2Rad;

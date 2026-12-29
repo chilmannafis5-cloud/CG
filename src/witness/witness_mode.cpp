@@ -12,9 +12,9 @@
 #include "world/proof_slice.hpp"
 
 namespace re::witness {
+namespace {
 
-int runWitnessInteractive() {
-    Simulation sim;
+void setupWitnessSlice(Simulation& sim, WitnessCamera& cam, int sw, int sh) {
     sim.beginRun();
     // Place the slice at Dusk with lower-terrace villagers walking into ProofHall,
     // player just inside the South Gate facing ProofHall, and 1 hound outside the gate.
@@ -24,29 +24,56 @@ int runWitnessInteractive() {
     sim.debugTeleportPlayer(0.0, 108.0);
     sim.debugSpawnEnemyAt(0.0, 118.0, 1);
 
+    const Player& pl0 = sim.debugPlayer();
+    cam.setViewport(std::max(1, sw), std::max(1, sh));
+    cam.setGatesClosed(sim.debugGatesClosed());
+    cam.reset({static_cast<float>(pl0.pos.x), kTerraceY, static_cast<float>(pl0.pos.z)}, 38.0f);
+}
+
+}  // namespace
+
+int runWitnessInteractive() {
+    Simulation sim;
     WitnessScene scene;
     if (!scene.init()) return 1;
 
     WitnessCamera cam;
-    const Player& pl0 = sim.debugPlayer();
-    cam.setViewport(GetScreenWidth(), GetScreenHeight());
-    cam.setGatesClosed(sim.debugGatesClosed());
-    cam.reset({static_cast<float>(pl0.pos.x), kTerraceY, static_cast<float>(pl0.pos.z)}, 38.0f);
+    setupWitnessSlice(sim, cam, GetScreenWidth(), GetScreenHeight());
 
     bool showTelemetry = true;
+    bool mouseLook = false;
     double worldTime = 0.0;
     double accumulator = 0.0;
 
     while (!WindowShouldClose()) {
         if (IsKeyPressed(KEY_ESCAPE)) break;
         if (IsKeyPressed(KEY_F3)) showTelemetry = !showTelemetry;
+        if (IsKeyPressed(KEY_TAB)) {
+            mouseLook = !mouseLook;
+            if (mouseLook) DisableCursor();
+            else EnableCursor();
+        }
 
         const int sw = GetScreenWidth();
         const int sh = GetScreenHeight();
         if (sw > 0 && sh > 0) cam.setViewport(sw, sh);
 
+        const bool defeated = (sim.state() == ScreenState::Defeat);
+        if (defeated && (IsKeyPressed(KEY_R) || IsKeyPressed(KEY_ENTER))) {
+            setupWitnessSlice(sim, cam, sw, sh);
+            accumulator = 0.0;
+            continue;
+        }
+
         const float frameDt = std::min(GetFrameTime(), 0.08f);
         accumulator += static_cast<double>(frameDt);
+
+        const Vector2 md = GetMouseDelta();
+        const bool mmbDrag = IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
+        float mouseYawDelta = 0.0f;
+        if (mouseLook || mmbDrag) {
+            mouseYawDelta = -md.x * 0.16f;
+        }
 
         const float moveX = (IsKeyDown(KEY_D) ? 1.0f : 0.0f) - (IsKeyDown(KEY_A) ? 1.0f : 0.0f);
         const float moveY = (IsKeyDown(KEY_W) ? 1.0f : 0.0f) - (IsKeyDown(KEY_S) ? 1.0f : 0.0f);
@@ -73,28 +100,33 @@ int runWitnessInteractive() {
 
         int steps = 0;
         while (accumulator >= static_cast<double>(kStep) && steps < 5) {
-            SimCommand cmd;
-            cmd.moveDir = worldMove;
-            cmd.moveMag = mag;
-            cmd.attackPressed = (steps == 0) && attackPressed;
-            cmd.attackHeld = attackHeld;
-            cmd.castPressed = (steps == 0) && castPressed;
-            cmd.dodgePressed = (steps == 0) && dodgePressed;
-            cmd.interactPressed = (steps == 0) && interactPressed;
-            cmd.guardHeld = guardHeld;
-            if (mag > 0.01f) {
-                cmd.hasAim = true;
-                cmd.aimPoint = {sim.debugPlayer().pos.x + worldMove.x * 4.0,
-                                sim.debugPlayer().pos.z + worldMove.z * 4.0};
+            if (!defeated) {
+                SimCommand cmd;
+                cmd.moveDir = worldMove;
+                cmd.moveMag = mag;
+                cmd.attackPressed = (steps == 0) && attackPressed;
+                cmd.attackHeld = attackHeld;
+                cmd.castPressed = (steps == 0) && castPressed;
+                cmd.dodgePressed = (steps == 0) && dodgePressed;
+                cmd.interactPressed = (steps == 0) && interactPressed;
+                cmd.guardHeld = guardHeld;
+                if (mag > 0.01f) {
+                    cmd.hasAim = true;
+                    cmd.aimPoint = {sim.debugPlayer().pos.x + worldMove.x * 4.0,
+                                    sim.debugPlayer().pos.z + worldMove.z * 4.0};
+                }
+                sim.step(kStep, cmd);
+                (void)sim.drainPresentationEvents();
             }
-            sim.step(kStep, cmd);
-            (void)sim.drainPresentationEvents();
 
             cam.setGatesClosed(sim.debugGatesClosed());
             const Player& pl = sim.debugPlayer();
             const float groundY = sim.debugGroundHeight(pl.pos.x, pl.pos.z);
+            const float stepMouseYaw = (steps == 0) ? mouseYawDelta : 0.0f;
+            const bool autoFollow = (!mouseLook && !mmbDrag && !defeated);
+            const Vector3 moveVel{pl.vel.x, 0.0f, pl.vel.y};
             cam.update(kStep, {static_cast<float>(pl.pos.x), groundY, static_cast<float>(pl.pos.z)},
-                       yawAxis);
+                       yawAxis, false, {0.0f, 0.0f, 0.0f}, stepMouseYaw, autoFollow, moveVel);
 
             worldTime += static_cast<double>(kStep);
             accumulator -= static_cast<double>(kStep);
@@ -105,9 +137,21 @@ int runWitnessInteractive() {
         BeginDrawing();
         scene.render(cam, sim, worldTime, true);
         scene.renderMinimalHud(cam, sim, sw, sh, showTelemetry);
+        if (sim.state() == ScreenState::Defeat) {
+            DrawRectangle(0, 0, sw, sh, {12, 14, 16, 165});
+            const char* title = "DEFEATED";
+            const char* hint = "Press R or Enter to Rise";
+            const int tSize = 44;
+            const int hSize = 18;
+            DrawText(title, sw / 2 - MeasureText(title, tSize) / 2, sh / 2 - 42, tSize,
+                     {186, 68, 56, 240});
+            DrawText(hint, sw / 2 - MeasureText(hint, hSize) / 2, sh / 2 + 16, hSize,
+                     {216, 208, 192, 230});
+        }
         EndDrawing();
     }
 
+    if (mouseLook) EnableCursor();
     scene.shutdown();
     return 0;
 }

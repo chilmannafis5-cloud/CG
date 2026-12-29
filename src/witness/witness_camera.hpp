@@ -84,8 +84,11 @@ public:
 
     // Optional manual yaw input rate in [-1, 1] (scaled and clamped to kMaxYawSpeedDeg).
     // Passing npcPos lets Probe 4 test occlusion sweeps against a passing NPC.
+    // Trailing interactive parameters are defaulted so headless/automated probes stay deterministic.
     void update(float dt, Vector3 subjectFeetPos, float manualYawAxis = 0.0f,
-                bool hasNpc = false, Vector3 npcFeetPos = {0.0f, 0.0f, 0.0f});
+                bool hasNpc = false, Vector3 npcFeetPos = {0.0f, 0.0f, 0.0f},
+                float mouseYawDeltaDeg = 0.0f, bool autoFollowHeading = false,
+                Vector3 moveVelXZ = {0.0f, 0.0f, 0.0f});
 
     // Computes framing metrics for an arbitrary viewport size using current camera pose.
     WitnessMetrics evaluateFramingAt(Vector3 subjectFeetPos, int viewW, int viewH) const;
@@ -112,9 +115,9 @@ private:
     Camera3D cam_{};
     float yawDeg_ = 38.0f;
     float desiredYawDeg_ = 38.0f;
-    float boomDist_ = 12.2f;
-    float camHeightOffset_ = 4.45f;
-    float targetHeightOffset_ = 2.25f;
+    float boomDist_ = 12.0f;
+    float camHeightOffset_ = 4.80f;  // clears South wall lip (4.20 + 0.25 = 4.45 m)
+    float targetHeightOffset_ = 2.30f;
     int viewW_ = 1280;
     int viewH_ = 720;
     bool initialized_ = false;

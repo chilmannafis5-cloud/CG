@@ -32,6 +32,7 @@ set(REVEREND_SOURCES
     src/verify/probe_camind.cpp
     src/verify/slice_test.cpp
     src/witness/witness_camera.cpp
+    src/witness/witness_rig.cpp
     src/witness/witness_scene.cpp
     src/witness/witness_mode.cpp
     src/verify/probe_witness.cpp

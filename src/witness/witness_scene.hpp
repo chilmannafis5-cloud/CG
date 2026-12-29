@@ -10,6 +10,7 @@
 #include "raylib.h"
 #include "sim/simulation.hpp"
 #include "witness/witness_camera.hpp"
+#include "witness/witness_rig.hpp"
 
 namespace re::witness {
 
@@ -37,6 +38,7 @@ private:
     void drawBox(Vector3 bmin, Vector3 bmax, Color tint, float cutoutAlpha = 1.0f);
     void drawBoxCenter(Vector3 center, Vector3 size, Color tint, float cutoutAlpha = 1.0f,
                        float rotX = 0.0f, float rotY = 0.0f, float rotZ = 0.0f);
+    void drawBoxMatrix(const Matrix& worldMat, Color tint, float cutoutAlpha = 1.0f);
     void drawCyl(float x, float z, float yMin, float yMax, float radius, Color tint,
                  float cutoutAlpha = 1.0f);
     void drawEnvironment();
@@ -49,10 +51,13 @@ private:
     Shader shader_{};
     Model unitCube_{};
     Model unitCyl_{};
+    PlayerRigState playerRig_{};
+    double lastWorldTime_ = 0.0;
+    float lastCutoutAlpha_ = -1.0f;
 
     int locViewPos_ = -1;
     int locCutoutAlpha_ = -1;
-    int locTime_ = -1;
+    int locFlicker_ = -1;
     int locFogDensity_ = -1;
     int locFogColor_ = -1;
 };
