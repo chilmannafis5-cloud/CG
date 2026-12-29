@@ -135,6 +135,8 @@ void Simulation::resetTitle() {
     altarReadyAnnounced_ = false;
     toastT_ = toastDur_ = 0.0f;
     player_ = Player{};
+    equipStarterCultivatorLoadout(player_.loadout);
+    refreshPlayerLoadout();
     world_.reset(BASE_WORLD_SEED + runIndex_ * 7919U);
     world_.update(titleCenter_.x, titleCenter_.z, worldTime_);
     consumeWorldSpawns();
@@ -165,6 +167,8 @@ void Simulation::beginRun() {
     ghostTimer_ = 0.0f;
     playTime_ = 0.0;
     player_ = Player{};
+    equipStarterCultivatorLoadout(player_.loadout);
+    refreshPlayerLoadout();
     altarNearby_ = false;
     altarReadyAnnounced_ = false;
     state_ = ScreenState::Playing;
@@ -265,9 +269,11 @@ void Simulation::debugTeleportPlayer(double x, double z) {
     consumeWorldSpawns();
 }
 
-void Simulation::debugSpawnEnemyAt(double x, double z, int variant) { spawnEnemyAt({x, z}, variant); }
+void Simulation::debugSpawnEnemyAt(double x, double z, int variant, int rank) {
+    spawnEnemyAt({x, z}, variant, false, rank);
+}
 
-void Simulation::spawnEnemyAt(D2 pos, int variant, bool tide) {
+void Simulation::spawnEnemyAt(D2 pos, int variant, bool tide, int rank) {
     Enemy e;
     e.uid = nextEnemyUid_++;
     e.nodeId = 0;
@@ -276,6 +282,7 @@ void Simulation::spawnEnemyAt(D2 pos, int variant, bool tide) {
     e.pos = pos;
     e.home = pos;
     e.tide = tide;
+    e.cultivationRank = std::clamp(rank, 1, 5);
     configureEnemy(e, variant == 1 ? 1 : 2);
     const D2 to{player_.pos.x - e.pos.x, player_.pos.z - e.pos.z};
     e.facing = dangle(to);
@@ -300,6 +307,39 @@ void Simulation::debugRestorePlayer() {
     player_.essenceDelay = 0.0f;
     player_.bufferedAction = BufferedAction::None;
     player_.bufferTimer = 0.0f;
+}
+
+void Simulation::refreshPlayerLoadout() {
+    const int rk = std::clamp(player_.cultivationRank, 1, 5);
+    player_.cultivationRank = rk;
+    LoadoutLimits lim = player_.loadout.limits();
+    lim.ownerRank = rk;
+    lim.maxEssenceUpkeep = 100.0f + 45.0f * static_cast<float>(rk - 1);
+    lim.maxStrain = 100.0f + 40.0f * static_cast<float>(rk - 1);
+    player_.loadout.setLimits(lim);
+    player_.cachedLoadout = player_.loadout.evaluate();
+}
+
+void Simulation::debugSetPlayerRank(int rank) {
+    player_.cultivationRank = std::clamp(rank, 1, 5);
+    refreshPlayerLoadout();
+}
+
+void Simulation::debugEquipModule(const EquipmentModule& mod) {
+    player_.loadout.equip(mod);
+    refreshPlayerLoadout();
+}
+
+bool Simulation::debugUnequipModule(uint32_t moduleId) {
+    const bool ok = player_.loadout.unequip(moduleId);
+    if (ok) refreshPlayerLoadout();
+    return ok;
+}
+
+bool Simulation::debugSetModuleActive(uint32_t moduleId, bool active) {
+    const bool ok = player_.loadout.setModuleActive(moduleId, active);
+    if (ok) refreshPlayerLoadout();
+    return ok;
 }
 
 const Enemy* Simulation::findLockedEnemy() const {
@@ -402,6 +442,9 @@ uint64_t Simulation::stateHash() const {
     h.val(lockedEnemyUid_);
     h.val(static_cast<uint32_t>(player_.bufferedAction));
     h.val(player_.bufferTimer);
+    h.val(player_.cultivationRank);
+    h.val(player_.auraPressure);
+    player_.loadout.hashInto(h);
 
     h.val(static_cast<uint32_t>(enemies_.size()));
     for (const Enemy& e : enemies_) {
@@ -410,6 +453,7 @@ uint64_t Simulation::stateHash() const {
         h.val(e.hp);
         h.val(static_cast<uint32_t>(e.state));
         h.val(e.alive ? 1 : 0);
+        h.val(e.cultivationRank);
     }
     h.val(static_cast<uint32_t>(villagers_.size()));
     for (const Villager& v : villagers_) {
@@ -495,9 +539,15 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
     }
 
     if (pl.staminaDelay <= 0.0f) {
-        pl.stamina = std::min(pl.maxStamina, pl.stamina + (pl.blocking ? 27.0f * 0.45f : 27.0f) * dt);
+        const float loadMult =
+            (pl.cachedLoadout.overburdened || pl.cachedLoadout.overstrained) ? 0.55f : 1.0f;
+        const float blockMult = pl.blocking ? 0.45f : 1.0f;
+        pl.stamina = std::min(pl.maxStamina, pl.stamina + 27.0f * blockMult * loadMult * dt);
     }
-    if (pl.essenceDelay <= 0.0f) pl.essence = std::min(pl.maxEssence, pl.essence + 8.5f * dt);
+    if (pl.essenceDelay <= 0.0f) {
+        const float essMult = pl.cachedLoadout.essenceStarved ? 0.40f : 1.0f;
+        pl.essence = std::min(pl.maxEssence, pl.essence + 8.5f * essMult * dt);
+    }
 
     // --- knockback ------------------------------------------------------------
     if (std::fabs(pl.push.x) + std::fabs(pl.push.y) > 0.02f) {
@@ -666,13 +716,14 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
     }
 
     // --- directional movement ------------------------------------------------
+    const float moveSpeed = PLAYER_SPEED * pl.cachedLoadout.effectiveAgility;
     V2 targetVel{0.0f, 0.0f};
     bool inputMoving = false;
     const float mag = clampf(cmd.moveMag, 0.0f, 1.0f);
     if (mag > 0.02f && dlen(cmd.moveDir) > 1e-4f) {
         const D2 d = dnormalized(cmd.moveDir, {0.0, 0.0});
-        targetVel = {static_cast<float>(d.x) * PLAYER_SPEED * mag,
-                     static_cast<float>(d.z) * PLAYER_SPEED * mag};
+        targetVel = {static_cast<float>(d.x) * moveSpeed * mag,
+                     static_cast<float>(d.z) * moveSpeed * mag};
         inputMoving = true;
         pl.hasMoveOrder = false;
     }
@@ -684,8 +735,8 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
         } else {
             const float inv = 1.0f / dist;
             const float omag = std::min(1.0f, dist / 1.1f);
-            targetVel = {static_cast<float>(to.x * inv) * PLAYER_SPEED * 0.94f * omag,
-                         static_cast<float>(to.z * inv) * PLAYER_SPEED * 0.94f * omag};
+            targetVel = {static_cast<float>(to.x * inv) * moveSpeed * 0.94f * omag,
+                         static_cast<float>(to.z * inv) * moveSpeed * 0.94f * omag};
         }
         pl.orderAge += dt;
     }
@@ -771,7 +822,10 @@ void Simulation::doAttack(D2 aimPoint) {
     pl.facing = aimAng;
     ++pl.attackSerial;
 
-    float swingDamage = ATTACK_DAMAGE;
+    float swingDamage = ATTACK_DAMAGE * pl.cachedLoadout.combatScale;
+    if (!pl.loadout.hasCapability(CapabilityFlag::Melee)) {
+        swingDamage *= 0.45f;  // unarmed fallback: never class-locked
+    }
     if (pl.stamina >= ATTACK_STAMINA) {
         pl.stamina -= ATTACK_STAMINA;
         pl.staminaDelay = std::max(pl.staminaDelay, 0.55f);
@@ -820,6 +874,13 @@ void Simulation::doAttack(D2 aimPoint) {
 void Simulation::doCast(D2 aimPoint, bool announceMistake) {
     Player& pl = player_;
     if (pl.castCooldown > 0.0f || pl.rolling) return;
+    if (!pl.loadout.hasCapability(CapabilityFlag::Arcane)) {
+        if (announceMistake) {
+            showToast("No active Arcane Gu in your apparatus.", pal::Moon, 1.8f);
+            emitSfx(Sfx::Deny, 0.8f);
+        }
+        return;
+    }
     if (pl.essence < CAST_COST) {
         if (announceMistake) {
             showToast("Not enough primeval essence.", pal::Moon, 1.6f);
@@ -846,7 +907,7 @@ void Simulation::doCast(D2 aimPoint, bool announceMistake) {
     pr.dur = 0.42f + dist * 0.032f;
     pr.height = 1.6f;
     pr.radius = 0.95f;
-    pr.damage = 34.0f;
+    pr.damage = 34.0f * pl.cachedLoadout.combatScale;
     pr.t = 0.0f;
     pr.trailTimer = 0.0f;
     pr.alive = true;
@@ -920,6 +981,7 @@ void Simulation::doDodge(const SimCommand& cmd) {
 
 void Simulation::updateEnemies(float dt) {
     Player& pl = player_;
+    float maxPressure = 0.0f;
 
     for (Enemy& e : enemies_) {
         if (!e.alive) {
@@ -929,6 +991,12 @@ void Simulation::updateEnemies(float dt) {
         }
         e.animT += dt;
         e.hitFlash = std::max(0.0f, e.hitFlash - dt * 5.0f);
+
+        const float distToPlayer = static_cast<float>(ddist(e.pos, pl.pos));
+        if (e.cultivationRank > pl.cultivationRank && distToPlayer <= 18.0f) {
+            const TierPerception tp = resolveTierPerception(pl.cultivationRank, e.cultivationRank);
+            maxPressure = std::max(maxPressure, tp.auraPressure);
+        }
 
         if (std::fabs(e.knock.x) + std::fabs(e.knock.y) > 0.05f) {
             moveWithSlide(world_, e.pos, static_cast<double>(e.knock.x * dt),
@@ -995,7 +1063,11 @@ void Simulation::updateEnemies(float dt) {
                 break;
             }
             case EnemyState::Windup: {
-                e.stateT += dt;
+                const TierPerception eTp =
+                    (e.cultivationRank > pl.cultivationRank)
+                        ? resolveTierPerception(pl.cultivationRank, e.cultivationRank)
+                        : TierPerception{};
+                e.stateT += dt * (1.0f + (1.0f - eTp.telegraphClarity) * 0.9f);
                 if (e.stateT < e.windupDur * 0.35f) {
                     e.attackDir = dampAngle(e.attackDir, faceTarget, 7.5f, dt);
                 }
@@ -1012,7 +1084,7 @@ void Simulation::updateEnemies(float dt) {
                         } else if (pl.invuln > 0.0f) {
                             addFloatText(pl.pos, 2.2f, "Evaded", pal::Moon, 0.75f, 18.0f);
                         } else {
-                            parried = hurtPlayer(e.damage, e.pos, &e);
+                            parried = hurtPlayer(e.damage * eTp.damageFromSubjectScale, e.pos, &e);
                         }
                     }
                     if (!parried) {
@@ -1074,6 +1146,10 @@ void Simulation::updateEnemies(float dt) {
             moveWithSlide(world_, a.pos, -d.x / len * push, -d.z / len * push, a.radius * 0.8);
         }
     }
+
+    pl.auraPressure = (maxPressure > 0.0f) ? damp(pl.auraPressure, maxPressure, 6.0f, dt)
+                                           : damp(pl.auraPressure, 0.0f, 5.0f, dt);
+    if (pl.auraPressure < 1e-3f) pl.auraPressure = 0.0f;
 }
 
 bool Simulation::hurtPlayer(float dmg, D2 sourcePos, Enemy* attacker) {
@@ -1172,6 +1248,11 @@ bool Simulation::hurtPlayer(float dmg, D2 sourcePos, Enemy* attacker) {
 
 void Simulation::damageEnemy(Enemy& e, float dmg, D2 sourcePos, float knockPower, bool heavy) {
     if (!e.alive) return;
+
+    const float situationalAdv = (e.state == EnemyState::Recover && e.stateT < 0.0f) ? 0.65f : 0.0f;
+    const TierPerception tp =
+        resolveTierPerception(player_.cultivationRank, e.cultivationRank, situationalAdv);
+    dmg *= tp.damageToSubjectScale;
 
     e.hp -= dmg;
     e.hitFlash = 1.0f;
@@ -1693,6 +1774,7 @@ void Simulation::spawnEnemyFromRequest(const SpawnRequest& req) {
     e.fromChunk = true;
     e.pos = {req.x, req.z};
     e.home = e.pos;
+    e.cultivationRank = 1;
     configureEnemy(e, req.kind == 1 ? 1 : 2);
     const uint32_t h = hashU32(static_cast<uint32_t>(req.id) ^ static_cast<uint32_t>(req.id >> 32));
     e.facing = unitFloat(h) * TAU;

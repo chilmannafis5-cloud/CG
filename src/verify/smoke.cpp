@@ -348,6 +348,145 @@ int runSmoke() {
                  "lock-on tracks target while strafing and auto-clears on death");
     }
 
+    // --- Classless loadout/apparatus & Rank 1-5 perception gulf (Phase 3.5b) -
+    {
+        // 1. Starter loadout preserves baseline movement/combat.
+        s.beginRun();
+        const re::LoadoutSummary& startLs = sim.debugLoadoutSummary();
+        ck.check(sim.debugPlayerRank() == 1 &&
+                     sim.debugLoadout().hasCapability(re::CapabilityFlag::Melee) &&
+                     sim.debugLoadout().hasCapability(re::CapabilityFlag::Arcane) &&
+                     std::fabs(startLs.effectiveAgility - 1.0f) < 1e-4f &&
+                     !startLs.overburdened && !startLs.overstrained && !startLs.essenceStarved,
+                 "starter cultivator loadout keeps Rank 1, Melee|Arcane, and 1.0x agility");
+
+        // 2. Classless unlimited apparatus + weight/strain tradeoffs.
+        re::EquipmentModule plate;
+        plate.id = 10u;
+        plate.slot = re::ModuleSlot::Armor;
+        plate.pathTagId = re::pathTag("iron");
+        plate.name = "Iron Carapace";
+        plate.rank = 1;
+        plate.weight = 34.0f;
+        plate.strainCost = 20.0f;
+        sim.debugEquipModule(plate);
+
+        re::EquipmentModule bow;
+        bow.id = 11u;
+        bow.slot = re::ModuleSlot::Weapon;
+        bow.pathTagId = re::pathTag("wind");
+        bow.name = "Recurve Bow";
+        bow.rank = 1;
+        bow.weight = 3.0f;
+        bow.capabilities = static_cast<uint32_t>(re::CapabilityFlag::Ranged);
+        sim.debugEquipModule(bow);
+
+        re::EquipmentModule summonGu;
+        summonGu.id = 12u;
+        summonGu.slot = re::ModuleSlot::Apparatus;
+        summonGu.pathTagId = re::pathTag("beast");
+        summonGu.name = "Rank 3 Beast Summon Gu";
+        summonGu.rank = 3;
+        summonGu.essenceUpkeep = 40.0f;
+        summonGu.strainCost = 45.0f;
+        summonGu.capabilities = static_cast<uint32_t>(re::CapabilityFlag::Summon);
+        sim.debugEquipModule(summonGu);
+
+        const re::LoadoutSummary& heavyLs = sim.debugLoadoutSummary();
+        const bool allVerbs = sim.debugLoadout().hasCapability(re::CapabilityFlag::Melee) &&
+                              sim.debugLoadout().hasCapability(re::CapabilityFlag::Ranged) &&
+                              sim.debugLoadout().hasCapability(re::CapabilityFlag::Summon) &&
+                              sim.debugLoadout().hasCapability(re::CapabilityFlag::Arcane);
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        SimCommand walkEast;
+        walkEast.moveDir = {1.0, 0.0};
+        walkEast.moveMag = 1.0f;
+        for (int i = 0; i < 18; ++i) s.step(walkEast);
+        ck.check(allVerbs && heavyLs.overburdened && heavyLs.overstrained &&
+                     heavyLs.effectiveAgility < 0.70f && sim.debugPlayer().vel.x < 3.5f,
+                 "classless apparatus mixes all verbs with weight/strain slowdown (agi=" +
+                     std::to_string(heavyLs.effectiveAgility) + " vx=" +
+                     std::to_string(sim.debugPlayer().vel.x) + ")");
+
+        // 3. Equipment-driven verb gating: toggling Moonlight Gu disables/restores cast.
+        s.beginRun();
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugSetModuleActive(3u, false);
+        SimCommand castCmd;
+        castCmd.hasAim = true;
+        castCmd.aimPoint = {6.0, 2.6};
+        castCmd.castPressed = true;
+        s.step(castCmd);
+        const int projOff = sim.debugProjectileCount();
+        sim.debugSetModuleActive(3u, true);
+        s.step(castCmd);
+        const int projOn = sim.debugProjectileCount();
+        ck.check(projOff == 0 && projOn > 0,
+                 "Moonlight Gu toggle gates Arcane cast cleanly (off=" + std::to_string(projOff) +
+                     " on=" + std::to_string(projOn) + ")");
+
+        // 4. Qualitative Rank perception math.
+        const re::TierPerception p12 = re::resolveTierPerception(1, 2);
+        const re::TierPerception p35 = re::resolveTierPerception(3, 5);
+        const re::TierPerception u34 = re::resolveTierPerception(3, 4, 0.8f);
+        const re::TierPerception u35 = re::resolveTierPerception(3, 5, 0.8f);
+        ck.check(p12.telegraphClarity < 0.7f && p12.auraPressure > 0.35f &&
+                     p12.damageToSubjectScale < 0.6f &&
+                     p35.telegraphClarity < 0.7f && p35.auraPressure > 0.35f &&
+                     p35.damageToSubjectScale < 0.6f &&
+                     u34.upsetChance > u35.upsetChance,
+                 "Rank 1-5 perception gulf scales clarity, pressure, resistance, and upset chance");
+
+        // 5. Live Rank-gap combat & oppressive aura pressure.
+        s.beginRun();
+        sim.debugClearEnemies();
+        sim.debugRestorePlayer();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        sim.debugSpawnEnemyAt(1.30, 2.6, 1, 3);  // Rank 3 Bloodfang Hound
+        s.idle(15);
+        const float r1Pressure = sim.debugAuraPressure();
+        Enemy* r3Hound = sim.debugLastEnemy();
+        const float hHp0 = r3Hound ? r3Hound->hp : 0.0f;
+        SimCommand slash;
+        slash.hasAim = true;
+        slash.aimPoint = r3Hound ? r3Hound->pos : D2{1.30, 2.6};
+        slash.attackPressed = true;
+        s.step(slash);
+        const float playerDmgDealt = hHp0 - (r3Hound ? r3Hound->hp : 0.0f);
+        // Let the Rank 3 hound strike the Rank 1 player.
+        const float pHp0 = sim.debugPlayer().hp;
+        for (int i = 0; i < 90 && sim.debugPlayer().hp >= pHp0; ++i) s.idle(1);
+        const float houndDmgDealt = pHp0 - sim.debugPlayer().hp;
+        ck.check(r1Pressure > 0.5f && playerDmgDealt > 0.0f && playerDmgDealt < 12.0f &&
+                     houndDmgDealt > 25.0f,
+                 "Rank 1 vs Rank 3 imposes aura pressure and asymmetric damage (p=" +
+                     std::to_string(r1Pressure) + " deal=" + std::to_string(playerDmgDealt) +
+                     " take=" + std::to_string(houndDmgDealt) + ")");
+
+        // 6. Progression makes the formerly invincible enemy readable.
+        sim.debugSetPlayerRank(3);
+        sim.debugRestorePlayer();
+        sim.debugClearEnemies();
+        sim.debugTeleportPlayer(-0.6, 2.6);
+        sim.debugSpawnEnemyAt(1.30, 2.6, 1, 3);
+        s.idle(60);
+        const float r3Pressure = sim.debugAuraPressure();
+        Enemy* r3Hound2 = sim.debugLastEnemy();
+        const float hHp1 = r3Hound2 ? r3Hound2->hp : 0.0f;
+        slash.aimPoint = r3Hound2 ? r3Hound2->pos : D2{1.30, 2.6};
+        s.step(slash);
+        const float equalDmgDealt = hHp1 - (r3Hound2 ? r3Hound2->hp : 0.0f);
+        ck.check(r3Pressure < 0.05f && equalDmgDealt >= 25.0f,
+                 "advancing to Rank 3 clears aura pressure and restores full damage (p=" +
+                     std::to_string(r3Pressure) + " deal=" + std::to_string(equalDmgDealt) + ")");
+
+        // Reset cleanly back to Rank 1 starter state before Village checks.
+        s.beginRun();
+    }
+
     // --- Villagers + market merchant ----------------------------------------
     {
         ck.check(sim.debugVillagerCount() >= 15,

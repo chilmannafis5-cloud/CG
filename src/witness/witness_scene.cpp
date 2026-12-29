@@ -1153,14 +1153,33 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
              static_cast<int>(11.0f * s), {196, 108, 96, 220});
     const float clk = sim.debugDayClock();
     const int hr = static_cast<int>(clk) % 24;
-    std::snprintf(vitBuf, sizeof(vitBuf), "%s (%02d:00)", phaseName(phaseAt(clk)), hr);
+    std::snprintf(vitBuf, sizeof(vitBuf), "%s (%02d:00)  Rank %d", phaseName(phaseAt(clk)), hr,
+                  sim.debugPlayerRank());
     DrawText(vitBuf, pad + static_cast<int>(12.0f * s), pad + static_cast<int>(39.0f * s),
              static_cast<int>(10.5f * s), {176, 186, 188, 210});
 
+    // Restrained oppressive presence signal when a higher-rank entity is nearby.
+    const float pressure = sim.debugAuraPressure();
+    if (pressure > 0.05f) {
+        const int pw = static_cast<int>(290.0f * s);
+        const int ph = static_cast<int>(24.0f * s);
+        const int px = (viewW - pw) / 2;
+        const int py = pad;
+        DrawRectangle(px, py, pw, ph, {24, 18, 20, 185});
+        DrawRectangle(px + 2, py + ph - 5, static_cast<int>((pw - 4) * std::min(1.0f, pressure)), 3,
+                      {168, 56, 48, 220});
+        DrawRectangleLines(px, py, pw, ph, {168, 72, 62, 160});
+        const char* pLabel = "OPPRESSIVE PRESENCE - HIGHER RANK";
+        const int fsz = static_cast<int>(10.0f * s);
+        DrawText(pLabel, px + (pw - MeasureText(pLabel, fsz)) / 2, py + static_cast<int>(5.0f * s),
+                 fsz, {218, 186, 178, 230});
+    }
+
     if (showTelemetry) {
         const WitnessMetrics& m = cam.metrics();
+        const LoadoutSummary& ls = sim.debugLoadoutSummary();
         const int tw = static_cast<int>(310.0f * s);
-        const int th = static_cast<int>(108.0f * s);
+        const int th = static_cast<int>(124.0f * s);
         const int tx = viewW - pad - tw;
         const int ty = pad;
         DrawRectangle(tx, ty, tw, th, {18, 24, 28, 185});
@@ -1178,8 +1197,11 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
         std::snprintf(line, sizeof(line), "Pos: (%.2f, %.2f)  Gates: %s",
                       pl.pos.x, pl.pos.z, cam.gatesClosed() ? "CLOSED" : "OPEN");
         DrawText(line, tx + 10, ty + 64, static_cast<int>(11.0f * s), {190, 202, 204, 230});
+        std::snprintf(line, sizeof(line), "Rank %d  Wt %.1f  Str %.0f  Agi %.2fx",
+                      sim.debugPlayerRank(), ls.totalWeight, ls.totalStrain, ls.effectiveAgility);
+        DrawText(line, tx + 10, ty + 82, static_cast<int>(11.0f * s), {190, 202, 204, 230});
         DrawText("WASD|MMB/Tab look|Z/X yaw|R rise|F3|Esc", tx + 10,
-                 ty + 84, static_cast<int>(10.0f * s), {150, 160, 162, 210});
+                 ty + 102, static_cast<int>(10.0f * s), {150, 160, 162, 210});
     }
 }
 

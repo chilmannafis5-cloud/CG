@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (Phase 3.5a complete — grounded DS2 movement, `0.25 s` input buffer, two-phase dodge roll with incremental Bézier step, and canonical `F` lock-on; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (Phase 3.5b complete — classless equipment/Gu/apparatus capacity & qualitative Rank 1–5 perception gulf adapted from `Ve-eng`; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -50,14 +50,13 @@ Current verification status:
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **109 passed, 0 failed** (sim + DS2 feel + Lumberjack chain + True 3D Witness TPP) |
+| `reverend_engine.exe --smoke` | **115 passed, 0 failed** (sim + DS2 feel + classless loadout/Rank 1–5 + Lumberjack chain + True 3D Witness TPP) |
 | `build.bat capture` | **10 saved, 0 failed** (True 3D Witness TPP) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `fc48b2314d4b127a`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.3d `8956b8e`, uncontended) | **11 passed, 0 failed** (`720p p50=4.59/p95=6.51/max=15.47 ms`, `1080p p50=7.09/p95=12.10/max=22.93 ms`, `51 s`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.4 `c2f8267`, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** while 9 `waterfox` processes (~2.9 GB RAM) were active (Run 1: `p50=8.33/p95=17.71/max=74.39 ms`; Run 2: `p50=7.89/p95=17.31/max=46.04 ms`). Superseded by Phase 3.5a `11/0` below. |
-| `reverend_engine.exe --probe-witness` (Phase 3.5a) | **11 passed, 0 failed** (`720p p50=5.22/p95=8.08/max=11.66 ms`, `1080p p50=7.90/p95=11.95/max=29.51 ms`, `P8 max=11.59 ms`, `P10 drift=-14.7%`) |
-| `reverend_engine.exe --soak 3` (Phase 3.5a) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0x21ca84c324faa1b2`**, 23 villagers, 56 buildings, `238.7 s`) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `896cd8acfe16160d`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.5a `4ef5ff3`, uncontended) | **11 passed, 0 failed** (`720p p50=5.22/p95=8.08/max=11.66 ms`, `1080p p50=7.90/p95=11.95/max=29.51 ms`, `P8 max=11.59 ms`, `P10 drift=-14.7%`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.5b, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** (`p50=7.29/p95=14.55/max=48.35 ms`; `720p p50=5.06/p95=12.19/max=32.70 ms`, `P8 max=11.68 ms`, `P10 drift=-2.2%`) while 30 `waterfox` processes (~3,659.5 MB RAM, owner core-movement research) were active. Uncontended re-confirmation pending. |
+| `reverend_engine.exe --soak 3` (Phase 3.5b) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0x0276869b09656b54`**, 23 villagers, 56 buildings, `201.6 s`) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
@@ -101,7 +100,8 @@ src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smok
                             --capture <dir>, --soak [days], --probe-camera-independence,
                             --test-proof-slice, --witness-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 109-check deterministic sim + DS2 feel + Lumberjack chain + 3D Witness TPP smoke
+src/verify/smoke.cpp        runSmoke: 115-check deterministic sim + DS2 feel + loadout/Rank + Lumberjack + 3D Witness smoke
+src/sim/cultivation.hpp     classless LoadoutProfile, apparatus limits & TierPerception (Rank 1–5 gulf)
 src/verify/capture.cpp      runCapture: 10 named True 3D Witness TPP screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks on Simulation
 src/verify/probe_camind.cpp runProbeCameraIndependence: Probe 9 (WitnessCamera, 25k steps)
@@ -184,6 +184,7 @@ altar marker (Playing/Paused) -> Title/Pause/End overlay -> help overlay if open
 | Moonlight Gu | essence 15, cooldown 0.55, damage 34, 55% splash within 2.0, range 2.8-12.5 |
 | Dodge | stamina 30, cooldown 0.55, 0.36 s along an incremental Bézier over 3.6 units (cliff/wall-safe), two-phase i-frames 0.24 s + vulnerable recovery 0.12 s |
 | DS2 combat feel | `0.25 s` input buffer (dodge/attack/cast queued through roll/recovery), pivot inertia (`rate 9.5` on sharp reversals), swing/guard-break move damp (`0.38x`/`0.30x`), canonical lock-on (`16 m` acquire / `22 m` break) |
+| Loadout & Rank gulf | `LoadoutProfile` starter kit: Crescent Sabre (3.5 wt, `Melee`), Linen Robe (2.5 wt), Moonlight Gu (`Arcane`, 18 upkeep, 15 strain) -> `1.0x` agility & combat scale; over-rank modules scale upkeep/strain `1 + 0.65×gap`; `TierPerception` scales telegraph speed, aura pressure (`0..1`, `18 m` radius), damage dealt (`(1+0.45×adv)/1.85^gap`), and damage taken (`1+0.55×gap`) |
 | Essence regen | 8.5/s after 0.9 s |
 | Stamina regen | 27/s after 0.70 s |
 | Guard (hold RMB) | frontal arc ±66°, chip damage 12%, stamina cost 1.45x damage; parry window 0.16 s (no cost, staggers attacker); guard break 0.85 s |
@@ -291,15 +292,25 @@ Next, in the revised order:
      Barricade Repair → Wolf Tide Breach) in `Simulation` with deterministic verification
      (`smoke 104/0`, `soak 3 8/0` hash `0xdedf07a955a9f442`, `probe-camind 7/0` hash
      `34018fa6a0662899`).
-   - **3.5a (this commit):** grounded DS2 combat/movement feel (`0.25 s` input buffer,
+   - **3.5a (`4ef5ff3`):** grounded DS2 combat/movement feel (`0.25 s` input buffer,
      pivot inertia, swing/stagger commitment, two-phase dodge roll `0.24 s` i-frames +
      `0.12 s` vulnerable recovery, incremental Bézier roll step fixing cliff/wall tunneling,
      canonical `F` lock-on with 3D diamond reticle). Verified `smoke 109/0`, `slice 11/0`,
      `probe-camind 7/0` (`fc48b2314d4b127a`), `capture 10/0`, `soak 3 8/0`
      (`0x21ca84c324faa1b2`), `probe-witness 11/0`.
-   - **3.5b+:** classless equipment/Gu/apparatus capacity, qualitative Rank 1–5
-     perception gulf, investigation/tracking Gu, and character creation + innate aptitude
-     (`docs/VISION.md`, `docs/DESIGN.md §10 & §12`).
+   - **3.5b (this commit):** classless equipment/Gu/apparatus capacity & qualitative
+     Rank 1–5 perception gulf (`src/sim/cultivation.hpp`, adapted from `Ve-eng`
+     `ability_system.hpp`). Verified `smoke 115/0`, `slice 11/0`, `probe-camind 7/0`
+     (`896cd8acfe16160d`), `capture 10/0`, `soak 3 8/0` (`0x0276869b09656b54`),
+     `probe-witness 10/1` (`7c` max spike under 30 `waterfox` processes ~3.66 GB RAM).
+   - **3.6 (next):** investigation, multi-channel trace ledger (`Physical`, `Scent`,
+     `Metaphysical`, `Corpse`, `Tamper` scar), countermeasures, & epistemic NPC rumor
+     network (adapted from `Ve-eng` `forensics.hpp`).
+   - **3.7:** character creation + innate aptitude (`docs/DESIGN.md §12`), dynamic
+     `NavGrid` gate masks + off-mesh links & binary snapshot save/load (`Ve-eng`).
+   - **Phase 4:** dark-xianxia visual & 3D world upgrade (adapted from `ENGGINE--` V.1:
+     `material_baker`, `mesh_builder`, `equation_light` + ACES Post-FX over Early-Z,
+     2-bone IK + Verlet cloth rig, `FlatBvh`/`PhysicsWorld`).
 4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands
@@ -313,8 +324,9 @@ cmd /c build.bat probe-witness
 cmd /c build.bat soak 15
 ```
 
-Expected: smoke `109/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
-(`fc48b2314d4b127a`), probe-witness `11/0`, soak 3 `8/0` (`0x21ca84c324faa1b2`).
+Expected: smoke `115/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
+(`896cd8acfe16160d`), probe-witness `11/0` (uncontended; see Section 2 note on `Probe 7c`
+under background `waterfox` research load), soak 3 `8/0` (`0x0276869b09656b54`).
 
 ---
 

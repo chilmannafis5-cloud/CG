@@ -20,6 +20,7 @@
 #include "core/scheduler.hpp"
 #include "core/simhash.hpp"
 #include "core/theme.hpp"
+#include "sim/cultivation.hpp"
 #include "world/nav.hpp"
 #include "world/world.hpp"
 
@@ -148,6 +149,11 @@ struct Player {
     D2 bufferAim{0.0, 0.0};
     D2 bufferMoveDir{0.0, 0.0};
     float bufferMoveMag = 0.0f;
+
+    int cultivationRank = 1;
+    LoadoutProfile loadout;
+    LoadoutSummary cachedLoadout{};
+    float auraPressure = 0.0f;
 };
 
 struct Enemy {
@@ -156,6 +162,7 @@ struct Enemy {
     uint64_t chunkKey = 0;
     bool fromChunk = false;
     uint8_t variant = 0;  // 1 = bloodfang hound, 2 = rogue Gu master
+    int cultivationRank = 1;
     D2 pos{};
     D2 home{};
     V2 knock{0.0f, 0.0f};
@@ -348,8 +355,16 @@ public:
     // consumes spawns. Never touches any presentation state.
     void debugTeleportPlayer(double x, double z);
     void debugSetStones(int n) { stones_ = n; }
-    void debugSpawnEnemyAt(double x, double z, int variant);
+    void debugSpawnEnemyAt(double x, double z, int variant, int rank = 1);
     void debugRestorePlayer();
+    int debugPlayerRank() const { return player_.cultivationRank; }
+    float debugAuraPressure() const { return player_.auraPressure; }
+    const LoadoutProfile& debugLoadout() const { return player_.loadout; }
+    const LoadoutSummary& debugLoadoutSummary() const { return player_.cachedLoadout; }
+    void debugSetPlayerRank(int rank);
+    void debugEquipModule(const EquipmentModule& mod);
+    bool debugUnequipModule(uint32_t moduleId);
+    bool debugSetModuleActive(uint32_t moduleId, bool active);
     int debugEnemyCount() const { return static_cast<int>(enemies_.size()); }
     int debugPickupCount() const { return static_cast<int>(pickups_.size()); }
     int debugStones() const { return stones_; }
@@ -448,7 +463,8 @@ protected:
     void updateSecurity(float dt);
     void hurtVillager(Villager& v, float dmg);
     void killVillager(Villager& v, bool byPlayer);
-    void spawnEnemyAt(D2 pos, int variant, bool tide = false);
+    void spawnEnemyAt(D2 pos, int variant, bool tide = false, int rank = 1);
+    void refreshPlayerLoadout();
     void startWolfTide();
     void endWolfTide();
     void setVillageGates(bool closed);
