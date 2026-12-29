@@ -198,6 +198,8 @@ struct VillageBuilding {
     D2 door{};
     float radius = 2.0f;
     int stock = 0;
+    bool hasInterior = false;
+    uint32_t seed = 0;
 };
 
 struct Villager {
@@ -397,6 +399,8 @@ public:
     float debugGroundHeight(double x, double z) const { return world_.groundHeight(x, z); }
     const World& debugWorld() const { return world_; }
     const std::vector<Enemy>& debugEnemies() const { return enemies_; }
+    const std::vector<Villager>& debugVillagers() const { return villagers_; }
+    int debugProofHallBuildingIdx() const;
     const std::vector<Projectile>& debugProjectiles() const { return projectiles_; }
     int debugDodges() const { return dodges_; }
     int debugCasts() const { return casts_; }

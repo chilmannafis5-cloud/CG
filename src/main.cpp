@@ -174,6 +174,7 @@ void printUsage() {
     std::printf("  reverend_engine --capture <dir>             render verification screenshots\n");
     std::printf("  reverend_engine --soak [days]               headless multi-day soak, 1-60 (default 15)\n");
     std::printf("  reverend_engine --probe-camera-independence headless Phase 2 Probe 9\n");
+    std::printf("  reverend_engine --test-proof-slice          headless Phase 2.1 slice self-test\n");
 }
 
 }  // namespace
@@ -183,6 +184,7 @@ int main(int argc, char** argv) {
     bool capture = false;
     bool soak = false;
     bool probeCamInd = false;
+    bool proofSliceTest = false;
     int soakDays = 15;
     std::string captureDir;
 
@@ -222,6 +224,8 @@ int main(int argc, char** argv) {
             }
         } else if (arg == "--probe-camera-independence") {
             probeCamInd = true;
+        } else if (arg == "--test-proof-slice") {
+            proofSliceTest = true;
         } else if (arg == "--help" || arg == "-h") {
             printUsage();
             return 0;
@@ -238,7 +242,7 @@ int main(int argc, char** argv) {
     // coordinates.
     unsigned int flags =
         FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT | FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI;
-    if (smoke || soak || probeCamInd) flags |= FLAG_WINDOW_HIDDEN;
+    if (smoke || soak || probeCamInd || proofSliceTest) flags |= FLAG_WINDOW_HIDDEN;
     SetConfigFlags(flags);
     InitWindow(1280, 720, "Reverend Engine");
     if (!IsWindowReady()) {
@@ -247,7 +251,7 @@ int main(int argc, char** argv) {
     }
     SetWindowMinSize(960, 540);
     SetExitKey(KEY_NULL);
-    if (!smoke && !capture && !soak && !probeCamInd) SetTargetFPS(60);
+    if (!smoke && !capture && !soak && !probeCamInd && !proofSliceTest) SetTargetFPS(60);
 
     int exitCode = 0;
     if (smoke) {
@@ -285,6 +289,12 @@ int main(int argc, char** argv) {
 
     if (probeCamInd) {
         exitCode = runProbeCameraIndependence();
+        CloseWindow();
+        return exitCode;
+    }
+
+    if (proofSliceTest) {
+        exitCode = runProofSliceTest();
         CloseWindow();
         return exitCode;
     }

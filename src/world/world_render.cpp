@@ -1000,6 +1000,7 @@ float propVisualRadius(const Prop& prop) {
     switch (prop.kind) {
         case PropKind::Altar: return 3.0f;
         case PropKind::Hall: return 0.5f * (prop.w + prop.d) + 0.7f;
+        case PropKind::ProofHall: return 0.5f * (prop.w + prop.d) + 0.7f;
         case PropKind::House: return 0.5f * (prop.w + prop.d) + 0.6f;
         case PropKind::Tower: return 2.4f;
         case PropKind::Ruin: return 3.0f;
@@ -1046,6 +1047,7 @@ void drawWorldProp(Painter& p, const IsoCamera& cam, const Prop& prop, float age
         case PropKind::Lantern: drawLantern(p, cam, prop, scale, alpha, time); break;
         case PropKind::TrainingPost: drawTrainingPost(p, cam, prop, scale, alpha); break;
         case PropKind::Hall:
+        case PropKind::ProofHall:
         case PropKind::House:
         case PropKind::Tower:
             drawBuilding(p, cam, prop, scale, alpha);

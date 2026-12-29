@@ -154,7 +154,9 @@ const std::vector<Prop>& villageProps() {
             {PropKind::Stall, BuildingRole::MarketStall, -22.0, 56.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
             {PropKind::Stall, BuildingRole::MarketStall, -12.0, 52.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
             {PropKind::Stall, BuildingRole::MarketStall, 22.0, 56.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
-            {PropKind::House, BuildingRole::Tavern, 30.0, 80.0, 5.4f, 4.4f, 2.25f, 1.75f, 3},
+            {PropKind::ProofHall, BuildingRole::Tavern, kProofHall.center.x, kProofHall.center.z,
+             static_cast<float>(kProofHall.outerW), static_cast<float>(kProofHall.outerD),
+             kProofHall.ceilingH, kProofHall.ridgeH - kProofHall.ceilingH, 3},
         };
         constexpr int kDistrictCount = static_cast<int>(sizeof(districts) / sizeof(districts[0]));
         for (int i = 0; i < kDistrictCount; ++i) {
@@ -553,7 +555,7 @@ void World::generateWildProps(int cx, int cz, std::vector<Prop>& props) const {
     if (centerDist > 46.0f && propRng.unit() < 0.085f) {
         const double rx = originX + CHUNK_SIZE * 0.5 + (propRng.unit() - 0.5f) * 5.0;
         const double rz = originZ + CHUNK_SIZE * 0.5 + (propRng.unit() - 0.5f) * 5.0;
-        if (elevationAt(rx, rz) > 0.50f) {
+        if (elevationAt(rx, rz) > 0.50f && !inProofSliceKeepClear(rx, rz)) {
             Prop ruin = makeBuilding(PropKind::Ruin, rx, rz, 4.4f, 3.4f, 1.35f, 1.15f, 4,
                                      static_cast<uint32_t>(propRng.next()));
             ruin.yaw = (propRng.next() & 1U) ? 0.0f : (PI * 0.5f);
@@ -570,6 +572,7 @@ void World::generateWildProps(int cx, int cz, std::vector<Prop>& props) const {
         const float accept = propRng.unit();
         const float roll = propRng.unit();
         if (insideVillage(x, z, 25.5)) continue;
+        if (inProofSliceKeepClear(x, z)) continue;
         const float e = elevationAt(x, z);
         if (e < 0.455f) continue;
         if (accept > 0.10f + forest * 0.52f) continue;
@@ -599,6 +602,7 @@ void World::generateWildProps(int cx, int cz, std::vector<Prop>& props) const {
         const double z = originZ + static_cast<double>(propRng.unit()) * CHUNK_SIZE;
         const float roll = propRng.unit();
         if (insideVillage(x, z, 25.5)) continue;
+        if (inProofSliceKeepClear(x, z)) continue;
         if (elevationAt(x, z) < 0.46f) continue;
         if (roll > 0.24f) continue;
         if (nearAnyProp(props, x, z, 1.4)) continue;
@@ -628,6 +632,7 @@ void World::emitWildSpawns(int cx, int cz, const std::vector<Prop>& props) {
             const double z =
                 originZ + 1.6 + static_cast<double>(rng.unit()) * (CHUNK_SIZE - 3.2);
             if (insideVillage(x, z, minDistFromOrigin)) continue;
+            if (inProofSliceKeepClear(x, z)) continue;
             if (elevationAt(x, z) < 0.455f) continue;
             if (nearAnyProp(props, x, z, propClearance)) continue;
             outX = x;
@@ -674,6 +679,8 @@ bool propBlocks(const Prop& p, double x, double z, double extra, bool gateClosed
     const double dx = x - p.x;
     const double dz = z - p.z;
     switch (p.kind) {
+        case PropKind::ProofHall:
+            return proofHallBlocks(x, z, extra);
         case PropKind::Hall:
         case PropKind::House:
         case PropKind::Tower:
@@ -748,10 +755,11 @@ bool blockedCircle(const World& world, double x, double z, double extra) {
 
     // Layer 1: static authored settlement props + canonical gate state.
     // Always authoritative regardless of chunk residency.
+    // Broad-phase 144.0 (12 m radius) covers ProofHall's 9.22 m corner reach.
     for (const Prop& p : villageProps()) {
         const double rx = p.x - x;
         const double rz = p.z - z;
-        if (rx * rx + rz * rz > 64.0) continue;
+        if (rx * rx + rz * rz > 144.0) continue;
         if (propBlocks(p, x, z, extra, gatesClosed)) return true;
     }
 
@@ -768,7 +776,7 @@ bool blockedCircle(const World& world, double x, double z, double extra) {
                 for (const Prop& p : it->second.props) {
                     const double rx = p.x - x;
                     const double rz = p.z - z;
-                    if (rx * rx + rz * rz > 64.0) continue;
+                    if (rx * rx + rz * rz > 144.0) continue;
                     if (propBlocks(p, x, z, extra, gatesClosed)) return true;
                 }
             } else {
@@ -776,7 +784,7 @@ bool blockedCircle(const World& world, double x, double z, double extra) {
                 for (const Prop& p : props) {
                     const double rx = p.x - x;
                     const double rz = p.z - z;
-                    if (rx * rx + rz * rz > 64.0) continue;
+                    if (rx * rx + rz * rz > 144.0) continue;
                     if (propBlocks(p, x, z, extra, gatesClosed)) return true;
                 }
             }

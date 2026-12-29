@@ -95,5 +95,15 @@ if "%~1"=="probe-camind" (
     popd
     exit /b 0
 )
+if "%~1"=="test-proof-slice" (
+    pushd "%ROOT%build"
+    "%EXE%" --test-proof-slice
+    if errorlevel 1 (
+        popd
+        exit /b 1
+    )
+    popd
+    exit /b 0
+)
 
 endlocal

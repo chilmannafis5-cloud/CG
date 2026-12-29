@@ -94,9 +94,16 @@ void Simulation::buildVillageRegistry() {
         b.role = p.role;
         b.pos = {p.x, p.z};
         b.radius = doorRadius(p);
-        // Gate guards stand just inside the wall, not outside it.
-        const D2 doorAnchor = (p.kind == PropKind::Gate) ? D2{p.x * 0.90, p.z * 0.90} : b.pos;
-        b.door = nav_.nearestWalkable(doorAnchor, p.kind == PropKind::Gate ? 0.8f : b.radius);
+        b.seed = p.seed;
+        b.hasInterior = (p.kind == PropKind::ProofHall);
+        if (b.hasInterior) {
+            // Walkable physical interior anchor: villagers path through the doorway.
+            b.door = nav_.nearestWalkable(kProofHall.interiorIdle, 0.5f);
+        } else {
+            // Gate guards stand just inside the wall, not outside it.
+            const D2 doorAnchor = (p.kind == PropKind::Gate) ? D2{p.x * 0.90, p.z * 0.90} : b.pos;
+            b.door = nav_.nearestWalkable(doorAnchor, p.kind == PropKind::Gate ? 0.8f : b.radius);
+        }
         villageBuildings_.push_back(b);
     }
 
@@ -367,6 +374,14 @@ void Simulation::updateVillagers(float dt) {
         return -1;
     };
     const int tavern = firstOf(BuildingRole::Tavern);
+    int proofTavern = -1;
+    for (int i = 0; i < static_cast<int>(villageBuildings_.size()); ++i) {
+        if (villageBuildings_[i].role == static_cast<uint8_t>(BuildingRole::Tavern) &&
+            villageBuildings_[i].hasInterior) {
+            proofTavern = i;
+            break;
+        }
+    }
     const DayPhase phase = phaseAt(dayClock_);
 
     auto moveToward = [&](Villager& v, D2 point, float speedScale) {
@@ -439,7 +454,17 @@ void Simulation::updateVillagers(float dt) {
                     goalIdx = v.home;
                 }
                 break;
-            case DayPhase::Dusk: goalIdx = v.merchant ? v.work : tavern; break;
+            case DayPhase::Dusk:
+                if (v.merchant) {
+                    goalIdx = v.work;
+                } else if (proofTavern >= 0 && v.home >= 0 &&
+                           villageBuildings_[static_cast<size_t>(v.home)].pos.z > VILLAGE_TIER_EDGE) {
+                    // Lower-terrace villagers physically walk inside the ProofHall tavern.
+                    goalIdx = proofTavern;
+                } else {
+                    goalIdx = tavern;
+                }
+                break;
             case DayPhase::Night:
                 goalIdx = v.home;
                 wantsInside = true;
@@ -475,7 +500,7 @@ void Simulation::updateVillagers(float dt) {
             v.path = nav_.findPath(v.pos, goalPoint);
             v.pathIdx = 0;
             v.waitT = 0.0f;
-            v.target = v.pos;
+            v.target = goalPoint;
         }
 
         // --- follow the path --------------------------------------------------
@@ -532,15 +557,22 @@ void Simulation::updateVillagers(float dt) {
                             friendIdx = static_cast<int>(j);
                         }
                     }
+                    const bool stayInProofHall =
+                        villageBuildings_[static_cast<size_t>(goalIdx)].hasInterior;
                     for (int tries = 0; tries < 6; ++tries) {
                         const float a = unitFloat(v.rng) * TAU;
                         v.rng = v.rng * 1664525U + 1013904223U;
                         const float r = 0.5f + unitFloat(v.rng) * 1.3f;
                         v.rng = v.rng * 1664525U + 1013904223U;
                         const D2 anchorV =
-                            friendIdx >= 0 ? villagers_[static_cast<size_t>(friendIdx)].pos : v.pos;
+                            (!stayInProofHall && friendIdx >= 0)
+                                ? villagers_[static_cast<size_t>(friendIdx)].pos
+                                : v.pos;
                         const D2 cand{anchorV.x + static_cast<double>(std::cos(a) * r),
                                       anchorV.z + static_cast<double>(std::sin(a) * r)};
+                        if (stayInProofHall && !insideProofHallInterior(cand.x, cand.z, 0.6)) {
+                            continue;
+                        }
                         if (nav_.walkableAt(cand.x, cand.z)) {
                             v.target = cand;
                             break;
@@ -672,6 +704,13 @@ void Simulation::endWolfTide() {
                   std::to_string(tideWounds_) + " villagers wounded" +
                   (scattered > 0 ? ", the rest scatter." : "."),
               pal::GoldBright, 4.2f);
+}
+
+int Simulation::debugProofHallBuildingIdx() const {
+    for (int i = 0; i < static_cast<int>(villageBuildings_.size()); ++i) {
+        if (villageBuildings_[i].hasInterior) return i;
+    }
+    return -1;
 }
 
 int Simulation::debugVillagersInside() const {

@@ -19,6 +19,7 @@
 
 #include "core/math.hpp"
 #include "core/theme.hpp"
+#include "world/proof_slice.hpp"
 
 namespace re {
 
@@ -69,6 +70,7 @@ enum class PropKind : uint8_t {
     Well = 12,
     Wall = 13,
     Gate = 14,
+    ProofHall = 15,
 };
 
 struct TileInfo {
