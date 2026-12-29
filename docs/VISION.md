@@ -266,11 +266,10 @@ This document is the **long-term design north star**, not a claim of current imp
 - **Completed so far:**
   - Deterministic, camera-independent `Simulation` core (`src/sim/`, `BOUNDARY_AUDIT_HITS=0`, Probe 9 passed across 25,000 steps).
   - Phase 2 **Candidate A (True 3D Witness)** proof slice (`South Gate`, street segment, `ProofHall` physical interior, player, NPCs, hound, rain/mist) passed all Charter §6 hard gates and reached formal **`GO`** (`docs/evidence/PHASE2_EVIDENCE.md`).
-  - Phase 3.1 added interactive Witness camera polish (`Tab` mouse-look, `MMB` drag orbit, South wall clearance lift, Defeat/Respawn flow) and hierarchical articulated 3D rigs (`src/witness/witness_rig.{hpp,cpp}`) with `probe-witness` passing `11/0` on Intel UHD 620.
-- **Temporary debt to retire cleanly:**
-  - The frozen legacy 2.5D isometric renderer (`src/game/game_render.cpp`, `src/world/world_render.cpp`, `src/core/batch.cpp`, `IsoCamera`) still runs full-compound `build.bat run` and `--capture`, while True 3D Witness currently runs only the proof slice (`--witness-slice`, `--probe-witness`). Once full-compound 3D migration is complete, legacy 2.5D will be retired cleanly so no dual-renderer debt remains.
-- **Not yet implemented (Phase 3+ backlog):**
-  - Full-compound 3D settlement, horizon world-spine landmarks, lived-in density, and geometry-triggered low-angle beats.
+  - Phase 3.1 added interactive Witness camera polish (`Tab` mouse-look, `MMB` drag orbit, South wall clearance lift, Defeat/Respawn flow) and hierarchical articulated 3D rigs (`src/witness/witness_rig.{hpp,cpp}`).
+  - Phase 3.3a–3.3c expanded True 3D Witness to the full 3-tier compound + North World-Spine monolith (dual-shader Early-Z/deferred-cutout, `probe-witness 11/0` in `54 s`), switched the default launch & entire verification suite to pure 3D Witness TPP, and **cleanly retired the legacy 2.5D isometric renderer** into `OLD-PROJECT/legacy-2.5d-isometric/` (zero dual-renderer debt, **0 compiler warnings**).
+- **Not yet implemented (Phase 3.3d+ backlog):**
+  - Compound-wide Mid/Upper building cutout/collision registration in `WitnessCamera`, lived-in density, and geometry-triggered low-angle beats.
   - Lumberjack/supply causal chain, massacre consequences, investigators and tracking Gu (no universal eraser).
   - Classless equipment/Gu/apparatus capacity systems, qualitative Rank 1–5 perception gulf, storage Gu, teleportation, flight, and character creation/innate aptitude (`docs/DESIGN.md §12`).
   - Grounded Dark Souls 2 combat/movement feel (`InputBuffer`, pivot arc, two-phase dodge roll, lock-on).
