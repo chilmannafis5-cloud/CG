@@ -473,6 +473,10 @@ public:
     bool debugNavReachable(D2 a, D2 b) const { return !nav_.findPath(a, b).empty(); }
     float debugGroundHeight(double x, double z) const { return world_.groundHeight(x, z); }
 
+    // Bit-stable fingerprint of the entire simulation state. Same seed +
+    // same actions must produce the same hash; used by --smoke and replays.
+    uint64_t stateHash() const;
+
 private:
     // --- state transitions ---------------------------------------------------
     void resetTitle();
@@ -623,9 +627,6 @@ private:
     // reproducible. Registered in beginRun(); ticked in updatePlaying().
     SimScheduler simSched_;
 
-    // Bit-stable fingerprint of the entire simulation state. Same seed +
-    // same actions must produce the same hash; used by --smoke and replays.
-    uint64_t stateHash() const;
     bool merchantNearby_ = false;
     bool pavilionNearby_ = false;
     int nearestVillager_ = -1;

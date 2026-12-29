@@ -9,6 +9,7 @@ rem    build.bat            configure (if needed) + build
 rem    build.bat run        build, then launch the game
 rem    build.bat smoke      build, then run the headless smoke test
 rem    build.bat capture    build, then render verification screenshots
+rem    build.bat soak [N]   build, then run the multi-day soak (default 15)
 rem    build.bat clean      remove build/ and rebuild from scratch
 rem
 rem  Toolchain: MSYS2 ucrt64 GCC 16.2 + CMake 4.5.2 + Ninja 1.13.2 + raylib 6.2
@@ -69,6 +70,17 @@ if "%~1"=="capture" (
     if not exist "%ROOT%build\captures" mkdir "%ROOT%build\captures"
     pushd "%ROOT%build"
     "%EXE%" --capture "%ROOT%build\captures"
+    set "CODE=%ERRORLEVEL%"
+    popd
+    exit /b %CODE%
+)
+if "%~1"=="soak" (
+    pushd "%ROOT%build"
+    if "%~2"=="" (
+        "%EXE%" --soak
+    ) else (
+        "%EXE%" --soak %~2
+    )
     set "CODE=%ERRORLEVEL%"
     popd
     exit /b %CODE%
