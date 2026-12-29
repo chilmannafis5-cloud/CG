@@ -2,19 +2,24 @@
 
 #include <string>
 
-#include "game/game.hpp"
+#include "sim/simulation.hpp"
+
+namespace re::witness {
+class WitnessCamera;
+class WitnessScene;
+}  // namespace re::witness
 
 inline constexpr float kStep = 1.0f / 60.0f;
 
 // ---------------------------------------------------------------------------
-// Shared harness helpers used by smoke, capture and soak.
+// Shared harness helpers used by smoke, capture, soak, and probes.
 // ---------------------------------------------------------------------------
 
-struct Script {
-    re::Game& game;
-    void step(const re::InputFrame& f);
-    void idle(int frames, re::V2 mouse = {640.0f, 360.0f});
-    void beginRun(re::V2 mouse = {820.0f, 360.0f});
+struct SimScript {
+    re::Simulation& sim;
+    void step(const re::SimCommand& cmd);
+    void idle(int frames);
+    void beginRun();
 };
 
 struct Checker {
@@ -23,4 +28,5 @@ struct Checker {
     void check(bool ok, const std::string& what);
 };
 
-void renderSmokeFrame(re::Game& game);
+void renderWitnessSmokeFrame(re::witness::WitnessScene& scene, re::witness::WitnessCamera& cam,
+                             const re::Simulation& sim, double worldTime);

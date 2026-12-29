@@ -2,14 +2,12 @@
 
 #include <string>
 
-#include "game/game.hpp"
-
 // ---------------------------------------------------------------------------
-// Verification harness entry points (moved out of src/main.cpp in Phase 1.5).
+// Verification harness entry points (True 3D Witness TPP + headless sim).
 // ---------------------------------------------------------------------------
 
-int runSmoke(re::Game& game);
-int runCapture(re::Game& game, const std::string& dir);
+int runSmoke();
+int runCapture(const std::string& dir);
 int runSoak(int days);
 int runProbeCameraIndependence();
 int runProofSliceTest();

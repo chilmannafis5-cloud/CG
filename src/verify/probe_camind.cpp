@@ -8,17 +8,17 @@
 #include <unordered_set>
 #include <vector>
 
+#include "witness/witness_camera.hpp"
+
 // ---------------------------------------------------------------------------
-// Phase 2.0b — Probe 9: Camera Independence
+// Phase 2.0b — Probe 9: Camera Independence (ported to WitnessCamera)
 //
 // Replays a single frozen deterministic canonical world-space SimCommand trace
-// (25,000 fixed 1/60 s steps) under two contrasting camera policies (P1 vs P2),
-// a repeat of P1, and a standalone re::Simulation instance. All must match
-// stateHash() on every single frame (0 differing frames). A negative control
-// feeds raw screen-space InputFrames through Game::update() under P1 vs P2
-// and MUST diverge.
-//
-// Not part of --smoke (smoke stays at 98 passed, 0 failed).
+// (25,000 fixed 1/60 s steps) under two contrasting WitnessCamera policies
+// (P1 vs P2), a repeat of P1, and a standalone re::Simulation instance. All
+// must match stateHash() on every single frame (0 differing frames).
+// Negative control feeds raw screen-space WASD converted through each
+// WitnessCamera's forwardXZ()/rightXZ() under P1 vs P2 and MUST diverge.
 // ---------------------------------------------------------------------------
 
 namespace {
@@ -28,13 +28,10 @@ constexpr int kNegControlFrames = 120;
 
 struct CameraPolicy {
     const char* name = "";
-    re::CameraMode mode = re::CameraMode::Locked;
-    float viewW = 1280.0f;
-    float viewH = 720.0f;
-    re::D2 rtsCenter{0.0, 0.0};
-    float yawRad = 0.0f;
-    float zoom = 1.28f;
-    re::InputFrame viewInput{};
+    int viewW = 1280;
+    int viewH = 720;
+    float yawDeg = 0.0f;
+    float manualYawAxis = 0.0f;
 };
 
 struct Coverage {
@@ -71,44 +68,26 @@ struct RunResult {
     Coverage cov;
 };
 
-// Fixed-frame simulation-only setup events (no camera/viewport/debugSetPlayer).
 void applyScheduledSimSetup(re::Simulation& sim, int frame) {
-    // Ensure paid guards at Dusk so gates reliably close at Night (22:00).
-    if (frame == 10) {
-        sim.debugSetTreasuryStones(10);
-    }
-    // Hound #1 close-east of spawn for guard/block, dodge, and melee slash.
-    if (frame == 20) {
-        sim.debugSpawnEnemyAt(re::SPAWN_X + 2.1, re::SPAWN_Z, 1);
-    }
-    // Hound #2 medium-east of spawn for ranged Moonlight Gu projectile hit.
-    if (frame == 280) {
-        sim.debugSpawnEnemyAt(sim.debugPlayer().pos.x + 4.0, sim.debugPlayer().pos.z, 1);
-    }
-    // Keep player alive across wild encounters with identical fixed-frame heals.
-    if (frame >= 500 && frame % 120 == 0) {
-        sim.debugRestorePlayer();
-    }
+    if (frame == 10) sim.debugSetTreasuryStones(10);
+    if (frame == 20) sim.debugSpawnEnemyAt(re::SPAWN_X + 2.1, re::SPAWN_Z, 1);
+    if (frame == 280) sim.debugSpawnEnemyAt(sim.debugPlayer().pos.x + 4.0, sim.debugPlayer().pos.z, 1);
+    if (frame >= 500 && frame % 120 == 0) sim.debugRestorePlayer();
 }
 
-// Records a frozen world-space SimCommand trace (zero screen coordinates,
-// camera positions, viewports, yaw, zoom, or camera modes). The resulting
-// array is replayed verbatim into P1, P2, P1-repeat, and standalone Simulation.
 std::vector<re::SimCommand> buildCanonicalTrace() {
     std::vector<re::SimCommand> trace(kTotalFrames);
     re::Simulation sim;
     sim.beginRun();
 
-    // Pure world-space waypoints steering from spawn clear of village houses,
-    // straight out the open East Gate (150, 0) past x = 205, and back inside.
     const re::D2 waypoints[] = {
-        {-0.8, 10.0},   // exit south between training posts
-        {0.5, 19.0},    // pass west of House (2.5, 15.5)
-        {0.5, 28.0},    // enter clear mid-terrace lane north of tier edge 37.5
-        {35.0, 28.0},   // east clear of village core
-        {35.0, 0.0},    // align with open East Gate (150, 0)
-        {210.0, 0.0},   // out past x = 200 into wilderness
-        {35.0, 0.0},    // return back inside the village
+        {-0.8, 10.0},
+        {0.5, 19.0},
+        {0.5, 28.0},
+        {35.0, 28.0},
+        {35.0, 0.0},
+        {210.0, 0.0},
+        {35.0, 0.0},
     };
     constexpr int kWaypointCount = static_cast<int>(sizeof(waypoints) / sizeof(waypoints[0]));
     int wpIdx = 0;
@@ -123,21 +102,17 @@ std::vector<re::SimCommand> buildCanonicalTrace() {
         const re::D2 p = sim.debugPlayer().pos;
 
         if (f >= 25 && f < 140) {
-            // 1. Guard / parry against Hound #1.
             cmd.guardHeld = true;
             cmd.hasAim = true;
             cmd.aimPoint = {re::SPAWN_X + 2.1, re::SPAWN_Z};
         } else if (f == 150) {
-            // 2. Dodge west along a world-space vector.
             cmd.moveDir = {-1.0, 0.0};
             cmd.moveMag = 1.0f;
             cmd.dodgePressed = true;
         } else if (f >= 180 && f < 210) {
-            // 3a. Approach Hound #1.
             cmd.moveDir = {1.0, 0.0};
             cmd.moveMag = 1.0f;
         } else if (f == 215 || f == 238 || f == 261) {
-            // 3b. Melee slash toward nearest alive enemy (or east).
             cmd.hasAim = true;
             cmd.aimPoint = {p.x + 2.0, p.z};
             double bestD = 1e9;
@@ -151,7 +126,6 @@ std::vector<re::SimCommand> buildCanonicalTrace() {
             }
             cmd.attackPressed = true;
         } else if (f == 285 || f == 325 || f == 365) {
-            // 4. Cast Moonlight Gu at Hound #2 (world position).
             cmd.hasAim = true;
             cmd.aimPoint = {p.x + 4.0, p.z};
             double bestD = 1e9;
@@ -165,20 +139,16 @@ std::vector<re::SimCommand> buildCanonicalTrace() {
             }
             cmd.castPressed = true;
         } else if (f == 400) {
-            // 5. Interact attempt near spawn/village.
             cmd.interactPressed = true;
         } else if (f == 450) {
-            // 6a. Accepted RTS-style move order to an open spot.
             cmd.issueMoveOrder = true;
             cmd.moveOrderTarget = {0.0, 1.5};
         } else if (f == 520) {
-            // 6b. Rejected RTS-style move order into solid East Wall.
             cmd.issueMoveOrder = true;
             cmd.moveOrderTarget = {150.0, 12.0};
         } else if (f == 560) {
             cmd.cancelMoveOrder = true;
         } else if (f >= 650 && wpIdx < kWaypointCount) {
-            // 7. World-space waypoint walk out past x = 200 and back inside.
             const re::D2 wp = waypoints[wpIdx];
             const re::D2 to{wp.x - p.x, wp.z - p.z};
             const double dist = re::dlen(to);
@@ -197,7 +167,6 @@ std::vector<re::SimCommand> buildCanonicalTrace() {
                     stuckFrames = 0;
                 }
                 if (sidestepFrames > 0) {
-                    // Perpendicular world-space sidestep around small obstacles/trees.
                     const re::D2 fwd{to.x / dist, to.z / dist};
                     cmd.moveDir = {-fwd.z * sidestepSign, fwd.x * sidestepSign};
                     cmd.moveMag = 1.0f;
@@ -240,8 +209,6 @@ RunResult runTrace(const std::vector<re::SimCommand>& trace, re::Simulation& sim
         const bool hadOrderBefore = sim.debugPlayer().hasMoveOrder;
         const re::D2 prevTarget = sim.debugPlayer().moveTarget;
 
-        // Snapshot enemies and in-flight projectiles before step (cleanupEntities
-        // runs at the end of step() and removes hit projectiles immediately).
         prevEnemyHp.clear();
         for (const re::Enemy& e : sim.debugEnemies()) prevEnemyHp.push_back(e.hp);
         const int enemiesBeforeStep = static_cast<int>(sim.debugEnemies().size());
@@ -264,7 +231,6 @@ RunResult runTrace(const std::vector<re::SimCommand>& trace, re::Simulation& sim
         if (pl.pos.x > out.maxPlayerX) out.maxPlayerX = pl.pos.x;
         if (pl.pos.x < out.minPlayerX) out.minPlayerX = pl.pos.x;
 
-        // Chunk loads / evictions.
         std::unordered_set<uint64_t> curChunks;
         for (const auto& entry : sim.debugWorld().chunks()) {
             curChunks.insert(entry.first);
@@ -275,20 +241,17 @@ RunResult runTrace(const std::vector<re::SimCommand>& trace, re::Simulation& sim
         }
         prevChunks.swap(curChunks);
 
-        // Prop count changes.
         const int curPropCount = sim.debugPropCount();
         if (curPropCount != prevPropCount) {
             ++out.cov.propCountChanges;
             prevPropCount = curPropCount;
         }
 
-        // Wild/chunk spawns or scheduled enemy additions.
         const auto& enemies = sim.debugEnemies();
         if (static_cast<int>(enemies.size()) > enemiesBeforeStep) {
             out.cov.spawns += static_cast<int>(enemies.size()) - enemiesBeforeStep;
         }
 
-        // Enemy HP drops -> enemyHits.
         const size_t minE = std::min(prevEnemyHp.size(), enemies.size());
         bool anyEnemyDamagedThisFrame = false;
         for (size_t i = 0; i < minE; ++i) {
@@ -298,9 +261,6 @@ RunResult runTrace(const std::vector<re::SimCommand>& trace, re::Simulation& sim
             }
         }
 
-        // Casts and projectile impacts (cleanupEntities erases dead projectiles
-        // at the end of step(), so detect an early in-flight disappearance on a
-        // frame where an enemy took damage).
         const int curCasts = sim.debugCasts();
         const int castDelta = curCasts - prevCasts;
         if (castDelta > 0) {
@@ -316,14 +276,12 @@ RunResult runTrace(const std::vector<re::SimCommand>& trace, re::Simulation& sim
             out.cov.projectileHits += (expectedAfter - activeProjsAfter);
         }
 
-        // Dodges.
         const int curDodges = sim.debugDodges();
         if (curDodges > prevDodges) {
             out.cov.dodges += (curDodges - prevDodges);
             prevDodges = curDodges;
         }
 
-        // Move orders accepted / rejected.
         if (cmd.issueMoveOrder) {
             const bool targetMatches =
                 std::fabs(pl.moveTarget.x - cmd.moveOrderTarget.x) < 1e-6 &&
@@ -332,14 +290,10 @@ RunResult runTrace(const std::vector<re::SimCommand>& trace, re::Simulation& sim
                                       (pl.hasMoveOrder && targetMatches &&
                                        (std::fabs(prevTarget.x - pl.moveTarget.x) > 1e-6 ||
                                         std::fabs(prevTarget.z - pl.moveTarget.z) > 1e-6));
-            if (changedToCmd) {
-                ++out.cov.moveOrdersAccepted;
-            } else {
-                ++out.cov.moveOrdersRejected;
-            }
+            if (changedToCmd) ++out.cov.moveOrdersAccepted;
+            else ++out.cov.moveOrdersRejected;
         }
 
-        // Gate transitions.
         const bool curGates = sim.debugGatesClosed();
         if (curGates != prevGates) {
             ++out.cov.gateTransitions;
@@ -369,84 +323,103 @@ int countHashDiffs(const RunResult& a, const RunResult& b, int* firstDiff) {
     return diffs;
 }
 
-RunResult runGameWithPolicy(const std::vector<re::SimCommand>& trace, const CameraPolicy& pol) {
-    re::Game game;
-    game.init(false);
-    game.startRunHeadless();
-    game.setCameraPolicy(pol.mode, pol.viewW, pol.viewH, pol.rtsCenter, pol.yawRad, pol.zoom);
-    RunResult res = runTrace(trace, game, [&](const re::SimCommand& cmd) {
-        game.stepCanonical(kStep, cmd, pol.viewInput);
+RunResult runWithWitnessPolicy(const std::vector<re::SimCommand>& trace, const CameraPolicy& pol) {
+    re::Simulation sim;
+    sim.beginRun();
+
+    re::witness::WitnessCamera cam;
+    cam.setWorld(&sim.debugWorld());
+    cam.setViewport(pol.viewW, pol.viewH);
+    const re::Player& p0 = sim.debugPlayer();
+    cam.reset({static_cast<float>(p0.pos.x), sim.debugGroundHeight(p0.pos.x, p0.pos.z),
+               static_cast<float>(p0.pos.z)},
+              pol.yawDeg);
+
+    return runTrace(trace, sim, [&](const re::SimCommand& cmd) {
+        sim.step(kStep, cmd);
+        (void)sim.drainPresentationEvents();
+        const re::Player& pl = sim.debugPlayer();
+        cam.setGatesClosed(sim.debugGatesClosed());
+        cam.update(kStep,
+                   {static_cast<float>(pl.pos.x), sim.debugGroundHeight(pl.pos.x, pl.pos.z),
+                    static_cast<float>(pl.pos.z)},
+                   pol.manualYawAxis);
     });
-    game.shutdown();
-    return res;
 }
 
 int runNegativeControl(const CameraPolicy& p1, const CameraPolicy& p2) {
-    re::Game g1;
-    re::Game g2;
-    g1.init(false);
-    g2.init(false);
-    g1.startRunHeadless();
-    g2.startRunHeadless();
-    g1.setCameraPolicy(p1.mode, p1.viewW, p1.viewH, p1.rtsCenter, p1.yawRad, p1.zoom);
-    g2.setCameraPolicy(p2.mode, p2.viewW, p2.viewH, p2.rtsCenter, p2.yawRad, p2.zoom);
+    re::Simulation s1;
+    re::Simulation s2;
+    s1.beginRun();
+    s2.beginRun();
+
+    re::witness::WitnessCamera c1;
+    re::witness::WitnessCamera c2;
+    c1.setWorld(&s1.debugWorld());
+    c2.setWorld(&s2.debugWorld());
+    c1.setViewport(p1.viewW, p1.viewH);
+    c2.setViewport(p2.viewW, p2.viewH);
+    const re::Player& pl1 = s1.debugPlayer();
+    const re::Player& pl2 = s2.debugPlayer();
+    c1.reset({static_cast<float>(pl1.pos.x), s1.debugGroundHeight(pl1.pos.x, pl1.pos.z),
+              static_cast<float>(pl1.pos.z)},
+             p1.yawDeg);
+    c2.reset({static_cast<float>(pl2.pos.x), s2.debugGroundHeight(pl2.pos.x, pl2.pos.z),
+              static_cast<float>(pl2.pos.z)},
+             p2.yawDeg);
+
+    auto makeScreenMoveCmd = [](const re::witness::WitnessCamera& cam, float mx, float my) {
+        re::SimCommand cmd;
+        const Vector3 fwd = cam.forwardXZ();
+        const Vector3 right = cam.rightXZ();
+        cmd.moveDir = re::dnormalized({fwd.x * my + right.x * mx, fwd.z * my + right.z * mx},
+                                      {0.0, 0.0});
+        cmd.moveMag = 1.0f;
+        return cmd;
+    };
 
     int firstDiff = -1;
     for (int f = 0; f < kNegControlFrames; ++f) {
-        re::InputFrame in;
-        in.moveX = 1.0f;
-        in.moveY = 0.5f;
-        in.mouse = {900.0f, 300.0f};
-        in.attackPressed = (f == 15);
-        in.rmbPressed = (f == 30);
-        g1.update(kStep, in);
-        g2.update(kStep, in);
-        if (g1.stateHash() != g2.stateHash()) {
+        s1.step(kStep, makeScreenMoveCmd(c1, 1.0f, 0.5f));
+        s2.step(kStep, makeScreenMoveCmd(c2, 1.0f, 0.5f));
+        (void)s1.drainPresentationEvents();
+        (void)s2.drainPresentationEvents();
+        if (s1.stateHash() != s2.stateHash()) {
             firstDiff = f;
             break;
         }
     }
-    g1.shutdown();
-    g2.shutdown();
     return firstDiff;
 }
 
 }  // namespace
 
 int runProbeCameraIndependence() {
-    std::printf("PROBE 9: CAMERA INDEPENDENCE\n");
+    std::printf("PROBE 9: CAMERA INDEPENDENCE (Witness 3D)\n");
     std::printf("Frames: %d  dt: 1/60 s\n", kTotalFrames);
 
     CameraPolicy p1;
-    p1.name = "P1 (Locked 1280x720 yaw=0deg zoom=1.28 shake=on)";
-    p1.mode = re::CameraMode::Locked;
-    p1.viewW = 1280.0f;
-    p1.viewH = 720.0f;
-    p1.rtsCenter = {0.0, 0.0};
-    p1.yawRad = 0.0f;
-    p1.zoom = 1.28f;
+    p1.name = "P1 (Witness 1280x720 yaw=0deg rate=0)";
+    p1.viewW = 1280;
+    p1.viewH = 720;
+    p1.yawDeg = 0.0f;
+    p1.manualYawAxis = 0.0f;
 
     CameraPolicy p2;
-    p2.name = "P2 (RTS (500,-500) 2560x1080 yaw=137deg zoom=0.55 shake=on)";
-    p2.mode = re::CameraMode::Rts;
-    p2.viewW = 2560.0f;
-    p2.viewH = 1080.0f;
-    p2.rtsCenter = {500.0, -500.0};
-    p2.yawRad = 137.0f * (re::PI / 180.0f);
-    p2.zoom = 0.55f;
-    // Active camera-only pan/rotate input to stress-test isolation.
-    p2.viewInput.moveX = 0.7f;
-    p2.viewInput.moveY = -0.4f;
-    p2.viewInput.rotateAxis = 1.0f;
+    p2.name = "P2 (Witness 2560x1080 yaw=137deg sweep=0.35)";
+    p2.viewW = 2560;
+    p2.viewH = 1080;
+    p2.yawDeg = 137.0f;
+    p2.manualYawAxis = 0.35f;
 
     const std::vector<re::SimCommand> trace = buildCanonicalTrace();
 
     std::printf("Running %s ...\n", p1.name);
-    const RunResult rP1 = runGameWithPolicy(trace, p1);
+    const RunResult rP1 = runWithWitnessPolicy(trace, p1);
     std::printf("Running %s ...\n", p2.name);
-    const RunResult rP2 = runGameWithPolicy(trace, p2);
+    const RunResult rP2 = runWithWitnessPolicy(trace, p2);
     std::printf("Running P1 repeat ...\n");
-    const RunResult rP1b = runGameWithPolicy(trace, p1);
+    const RunResult rP1b = runWithWitnessPolicy(trace, p1);
 
     std::printf("Running standalone re::Simulation ...\n");
     re::Simulation standalone;
@@ -485,7 +458,7 @@ int runProbeCameraIndependence() {
                 static_cast<unsigned long long>(rP1b.finalHash), diffsRepeat, firstDiffRepeat);
     std::printf("Standalone finalHash: %016llx  diffs_vs_P1=%d  firstDiff=%d\n",
                 static_cast<unsigned long long>(rSim.finalHash), diffsStandalone, firstDiffStandalone);
-    std::printf("Negative control (raw screen-space InputFrame, P1 vs P2): firstDiffFrame=%d (of %d)\n",
+    std::printf("Negative control (camera-relative WASD, P1 vs P2): firstDiffFrame=%d (of %d)\n",
                 negFirstDiff, kNegControlFrames);
 
     std::printf("\n--- Coverage Counters (P1) ---\n");
@@ -510,8 +483,7 @@ int runProbeCameraIndependence() {
     check("standalone re::Simulation matches P1 on all frames", diffsStandalone == 0);
     check("east walk reached x >= 200 m", rP1.maxPlayerX >= 200.0);
     check("all 10 coverage counters strictly > 0", rP1.cov.allPositive());
-    check("negative control diverges under P1 vs P2 (screen-space InputFrame)",
-          negFirstDiff >= 0);
+    check("negative control diverges under P1 vs P2 (camera-relative WASD)", negFirstDiff >= 0);
 
     std::printf("PROBE 9 RESULT: %d passed, %d failed\n", passed, failed);
     return failed == 0 ? 0 : 1;

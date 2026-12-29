@@ -3,20 +3,22 @@
 #include <cstdio>
 
 #include "raylib.h"
+#include "witness/witness_camera.hpp"
+#include "witness/witness_scene.hpp"
 
-void Script::step(const re::InputFrame& f) { game.update(kStep, f); }
-
-void Script::idle(int frames, re::V2 mouse) {
-    re::InputFrame f;
-    f.mouse = mouse;
-    for (int i = 0; i < frames; ++i) game.update(kStep, f);
+void SimScript::step(const re::SimCommand& cmd) {
+    sim.step(kStep, cmd);
+    (void)sim.drainPresentationEvents();
 }
 
-void Script::beginRun(re::V2 mouse) {
-    re::InputFrame f;
-    f.mouse = mouse;
-    f.confirmPressed = true;
-    step(f);
+void SimScript::idle(int frames) {
+    const re::SimCommand empty{};
+    for (int i = 0; i < frames; ++i) step(empty);
+}
+
+void SimScript::beginRun() {
+    sim.beginRun();
+    (void)sim.drainPresentationEvents();
 }
 
 void Checker::check(bool ok, const std::string& what) {
@@ -26,9 +28,12 @@ void Checker::check(bool ok, const std::string& what) {
     else ++fail;
 }
 
-void renderSmokeFrame(re::Game& game) {
-    game.setViewport(1280.0f, 720.0f);
+void renderWitnessSmokeFrame(re::witness::WitnessScene& scene, re::witness::WitnessCamera& cam,
+                             const re::Simulation& sim, double worldTime) {
+    cam.setViewport(1280, 720);
+    cam.setGatesClosed(sim.debugGatesClosed());
     BeginDrawing();
-    game.render();
+    scene.render(cam, sim, worldTime, true);
+    scene.renderMinimalHud(cam, sim, 1280, 720, false);
     EndDrawing();
 }

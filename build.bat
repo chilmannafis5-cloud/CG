@@ -5,12 +5,16 @@ rem ============================================================
 rem  Reverend Engine - one-command build (Windows / MSYS2 ucrt64)
 rem
 rem  Usage:
-rem    build.bat            configure (if needed) + build
-rem    build.bat run        build, then launch the game
-rem    build.bat smoke      build, then run the headless smoke test
-rem    build.bat capture    build, then render verification screenshots
-rem    build.bat soak [N]   build, then run the multi-day soak (default 15)
-rem    build.bat clean      remove build/ and rebuild from scratch
+rem    build.bat                  configure (if needed) + build
+rem    build.bat run              build, then launch True 3D Witness TPP
+rem    build.bat witness          build, then launch Dusk Proof Slice
+rem    build.bat smoke            build, then run smoke test
+rem    build.bat capture          build, then render 3D TPP screenshots
+rem    build.bat soak [N]         build, then run multi-day soak (default 15)
+rem    build.bat probe-camind     build, then run Probe 9 (camera independence)
+rem    build.bat test-proof-slice build, then run ProofHall slice self-test
+rem    build.bat probe-witness    build, then run Witness 3D probes (1-8 & 10)
+rem    build.bat clean            remove build/ and rebuild from scratch
 rem
 rem  Toolchain: MSYS2 ucrt64 GCC 16.2 + CMake 4.5.2 + Ninja 1.13.2 + raylib 6.2
 rem ============================================================
