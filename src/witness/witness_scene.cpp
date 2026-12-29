@@ -273,6 +273,25 @@ bool WitnessScene::init() {
     unitCyl_.materials[0].shader = opaqueShader_.shader;
 
     cutoutQueue_.reserve(32);
+
+    // Load clean System UI typography (Segoe UI, fallback Spectral).
+    auto tryLoadUiFont = [](const char* path, int pxSize, Font& out) -> bool {
+        if (!FileExists(path)) return false;
+        Font f = LoadFontEx(path, pxSize, nullptr, 95);
+        if (f.texture.id == 0) return false;
+        GenTextureMipmaps(&f.texture);
+        SetTextureFilter(f.texture, TEXTURE_FILTER_TRILINEAR);
+        out = f;
+        return true;
+    };
+    uiFontLoaded_ = tryLoadUiFont("C:/Windows/Fonts/segoeui.ttf", 32, uiFont_) ||
+                    tryLoadUiFont("assets/fonts/Spectral-Regular.ttf", 32, uiFont_) ||
+                    tryLoadUiFont("../assets/fonts/Spectral-Regular.ttf", 32, uiFont_);
+    uiFontBoldLoaded_ = tryLoadUiFont("C:/Windows/Fonts/seguisb.ttf", 48, uiFontBold_) ||
+                        tryLoadUiFont("C:/Windows/Fonts/segoeuib.ttf", 48, uiFontBold_) ||
+                        tryLoadUiFont("assets/fonts/Spectral-SemiBold.ttf", 48, uiFontBold_) ||
+                        tryLoadUiFont("../assets/fonts/Spectral-SemiBold.ttf", 48, uiFontBold_);
+
     ready_ = true;
     lastLampsWereProofSlice_ = false;
     cutoutLampsDirty_ = true;
@@ -283,6 +302,14 @@ void WitnessScene::shutdown() {
     if (!ready_) return;
     UnloadModel(unitCube_);
     UnloadModel(unitCyl_);
+    if (uiFontLoaded_) {
+        UnloadFont(uiFont_);
+        uiFontLoaded_ = false;
+    }
+    if (uiFontBoldLoaded_) {
+        UnloadFont(uiFontBold_);
+        uiFontBoldLoaded_ = false;
+    }
     if (opaqueShader_.shader.id != 0) UnloadShader(opaqueShader_.shader);
     if (cutoutShader_.shader.id != 0) UnloadShader(cutoutShader_.shader);
     opaqueShader_ = WitnessShader{};
@@ -1131,6 +1158,23 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
     EndMode3D();
 }
 
+void WitnessScene::drawUiText(const char* text, float x, float y, float fontSize, Color color,
+                              bool bold) const {
+    const Font& font = (bold && uiFontBoldLoaded_)
+                           ? uiFontBold_
+                           : (uiFontLoaded_ ? uiFont_ : GetFontDefault());
+    const float spacing = bold ? (fontSize * 0.03f) : (fontSize * 0.02f);
+    DrawTextEx(font, text, {std::floor(x), std::floor(y)}, fontSize, spacing, color);
+}
+
+float WitnessScene::measureUiText(const char* text, float fontSize, bool bold) const {
+    const Font& font = (bold && uiFontBoldLoaded_)
+                           ? uiFontBold_
+                           : (uiFontLoaded_ ? uiFont_ : GetFontDefault());
+    const float spacing = bold ? (fontSize * 0.03f) : (fontSize * 0.02f);
+    return MeasureTextEx(font, text, fontSize, spacing).x;
+}
+
 void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& sim, int viewW,
                                     int viewH, bool showTelemetry) const {
     const float sx = static_cast<float>(viewW) / 1280.0f;
@@ -1138,70 +1182,76 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
     const float s = std::clamp(std::min(sx, sy), 0.72f, 1.40f);
     const int pad = static_cast<int>(18.0f * s);
 
-    // Subtle restrained top-left title badge inside safe rect.
-    const int bw = static_cast<int>(228.0f * s);
-    const int bh = static_cast<int>(58.0f * s);
-    DrawRectangle(pad, pad, bw, bh, {18, 24, 28, 175});
-    DrawRectangleLines(pad, pad, bw, bh, {164, 148, 118, 110});
-    DrawText("WITNESS SLICE - 3D", pad + static_cast<int>(12.0f * s),
-             pad + static_cast<int>(7.0f * s), static_cast<int>(13.0f * s), {220, 212, 196, 225});
+    // Subtle restrained top-left identity badge inside safe rect.
     const Player& pl = sim.debugPlayer();
+    const CharacterIdentity& cid = sim.debugCharacter();
+    const int bw = static_cast<int>(248.0f * s);
+    const int bh = static_cast<int>(64.0f * s);
+    DrawRectangle(pad, pad, bw, bh, {16, 21, 25, 186});
+    DrawRectangleLines(pad, pad, bw, bh, {164, 148, 118, 115});
+    char hdrBuf[96];
+    std::snprintf(hdrBuf, sizeof(hdrBuf), "%s  |  Grade %s (%d%%)", cid.name.c_str(),
+                  aptitudeGradeName(cid.aptitude), cid.aperturePct);
+    drawUiText(hdrBuf, static_cast<float>(pad) + 12.0f * s, static_cast<float>(pad) + 7.0f * s,
+               14.0f * s, {226, 218, 202, 240}, true);
     char vitBuf[64];
-    std::snprintf(vitBuf, sizeof(vitBuf), "HP %.0f/%.0f  Stones %d/%d", pl.hp, pl.maxHp,
+    std::snprintf(vitBuf, sizeof(vitBuf), "HP %.0f/%.0f  |  Stones %d/%d", pl.hp, pl.maxHp,
                   sim.debugStones(), STONES_NEEDED);
-    DrawText(vitBuf, pad + static_cast<int>(12.0f * s), pad + static_cast<int>(24.0f * s),
-             static_cast<int>(11.0f * s), {196, 108, 96, 220});
+    drawUiText(vitBuf, static_cast<float>(pad) + 12.0f * s, static_cast<float>(pad) + 27.0f * s,
+               12.5f * s, {204, 118, 106, 232}, false);
     const float clk = sim.debugDayClock();
     const int hr = static_cast<int>(clk) % 24;
-    std::snprintf(vitBuf, sizeof(vitBuf), "%s (%02d:00)  Rank %d", phaseName(phaseAt(clk)), hr,
+    std::snprintf(vitBuf, sizeof(vitBuf), "%s (%02d:00)  |  Rank %d", phaseName(phaseAt(clk)), hr,
                   sim.debugPlayerRank());
-    DrawText(vitBuf, pad + static_cast<int>(12.0f * s), pad + static_cast<int>(39.0f * s),
-             static_cast<int>(10.5f * s), {176, 186, 188, 210});
+    drawUiText(vitBuf, static_cast<float>(pad) + 12.0f * s, static_cast<float>(pad) + 44.0f * s,
+               12.0f * s, {178, 190, 194, 220}, false);
 
     // Restrained oppressive presence signal when a higher-rank entity is nearby.
     const float pressure = sim.debugAuraPressure();
     if (pressure > 0.05f) {
-        const int pw = static_cast<int>(290.0f * s);
-        const int ph = static_cast<int>(24.0f * s);
+        const int pw = static_cast<int>(304.0f * s);
+        const int ph = static_cast<int>(26.0f * s);
         const int px = (viewW - pw) / 2;
         const int py = pad;
-        DrawRectangle(px, py, pw, ph, {24, 18, 20, 185});
+        DrawRectangle(px, py, pw, ph, {24, 18, 20, 192});
         DrawRectangle(px + 2, py + ph - 5, static_cast<int>((pw - 4) * std::min(1.0f, pressure)), 3,
-                      {168, 56, 48, 220});
-        DrawRectangleLines(px, py, pw, ph, {168, 72, 62, 160});
+                      {168, 56, 48, 225});
+        DrawRectangleLines(px, py, pw, ph, {168, 72, 62, 165});
         const char* pLabel = "OPPRESSIVE PRESENCE - HIGHER RANK";
-        const int fsz = static_cast<int>(10.0f * s);
-        DrawText(pLabel, px + (pw - MeasureText(pLabel, fsz)) / 2, py + static_cast<int>(5.0f * s),
-                 fsz, {218, 186, 178, 230});
+        const float fsz = 11.5f * s;
+        drawUiText(pLabel, static_cast<float>(px) + (static_cast<float>(pw) - measureUiText(pLabel, fsz, true)) * 0.5f,
+                   static_cast<float>(py) + 5.0f * s, fsz, {222, 192, 182, 235}, true);
     }
 
     if (showTelemetry) {
         const WitnessMetrics& m = cam.metrics();
         const LoadoutSummary& ls = sim.debugLoadoutSummary();
-        const int tw = static_cast<int>(310.0f * s);
-        const int th = static_cast<int>(124.0f * s);
+        const int tw = static_cast<int>(320.0f * s);
+        const int th = static_cast<int>(130.0f * s);
         const int tx = viewW - pad - tw;
         const int ty = pad;
-        DrawRectangle(tx, ty, tw, th, {18, 24, 28, 185});
-        DrawRectangleLines(tx, ty, tw, th, {164, 148, 118, 110});
+        DrawRectangle(tx, ty, tw, th, {16, 21, 25, 192});
+        DrawRectangleLines(tx, ty, tw, th, {164, 148, 118, 115});
         char line[96];
+        const float lx = static_cast<float>(tx) + 12.0f * s;
+        const float fsz = 12.0f * s;
         std::snprintf(line, sizeof(line), "H: %.1f%%  Anchor: %.2f  Band: %s",
                       m.charHeightFrac * 100.0f, m.feetAnchorYFrac, m.inFramingBand ? "OK" : "OUT");
-        DrawText(line, tx + 10, ty + 10, static_cast<int>(11.0f * s), {220, 212, 196, 230});
+        drawUiText(line, lx, static_cast<float>(ty) + 10.0f * s, fsz, {224, 216, 200, 235}, true);
         std::snprintf(line, sizeof(line), "Yaw: %.1f deg (%.1f/s)  dCam: %.3f m",
                       m.yawDeg, m.yawSpeedDeg, m.stepDist);
-        DrawText(line, tx + 10, ty + 28, static_cast<int>(11.0f * s), {190, 202, 204, 230});
+        drawUiText(line, lx, static_cast<float>(ty) + 29.0f * s, fsz, {194, 206, 208, 230}, false);
         std::snprintf(line, sizeof(line), "VisRays: %d/9  RawBlk: %d  Cutout: %s",
                       m.visibleRays, m.rawBlockedRays, m.anyCutoutActive ? "ON" : "OFF");
-        DrawText(line, tx + 10, ty + 46, static_cast<int>(11.0f * s), {190, 202, 204, 230});
+        drawUiText(line, lx, static_cast<float>(ty) + 48.0f * s, fsz, {194, 206, 208, 230}, false);
         std::snprintf(line, sizeof(line), "Pos: (%.2f, %.2f)  Gates: %s",
                       pl.pos.x, pl.pos.z, cam.gatesClosed() ? "CLOSED" : "OPEN");
-        DrawText(line, tx + 10, ty + 64, static_cast<int>(11.0f * s), {190, 202, 204, 230});
+        drawUiText(line, lx, static_cast<float>(ty) + 67.0f * s, fsz, {194, 206, 208, 230}, false);
         std::snprintf(line, sizeof(line), "Rank %d  Wt %.1f  Str %.0f  Agi %.2fx",
                       sim.debugPlayerRank(), ls.totalWeight, ls.totalStrain, ls.effectiveAgility);
-        DrawText(line, tx + 10, ty + 82, static_cast<int>(11.0f * s), {190, 202, 204, 230});
-        DrawText("WASD|MMB/Tab look|Z/X yaw|R rise|F3|Esc", tx + 10,
-                 ty + 102, static_cast<int>(10.0f * s), {150, 160, 162, 210});
+        drawUiText(line, lx, static_cast<float>(ty) + 86.0f * s, fsz, {194, 206, 208, 230}, false);
+        drawUiText("WASD | MMB/Tab look | Z/X yaw | F lock | F3 | Esc", lx,
+                   static_cast<float>(ty) + 106.0f * s, 11.0f * s, {158, 170, 172, 215}, false);
     }
 }
 

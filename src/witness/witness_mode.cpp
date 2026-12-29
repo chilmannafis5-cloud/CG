@@ -15,8 +15,9 @@
 namespace re::witness {
 namespace {
 
-void setupCompoundRun(Simulation& sim, WitnessCamera& cam, int sw, int sh) {
-    sim.beginRun();
+void setupCompoundRun(Simulation& sim, WitnessCamera& cam, int sw, int sh,
+                      const CharacterIdentity& id) {
+    sim.beginRunWithCharacter(id);
     const Player& pl = sim.debugPlayer();
     const float gy = sim.debugGroundHeight(pl.pos.x, pl.pos.z);
     cam.setWorld(&sim.debugWorld());
@@ -25,8 +26,9 @@ void setupCompoundRun(Simulation& sim, WitnessCamera& cam, int sw, int sh) {
     cam.reset({static_cast<float>(pl.pos.x), gy, static_cast<float>(pl.pos.z)}, 20.0f);
 }
 
-void setupWitnessSlice(Simulation& sim, WitnessCamera& cam, int sw, int sh) {
-    sim.beginRun();
+void setupWitnessSlice(Simulation& sim, WitnessCamera& cam, int sw, int sh,
+                       const CharacterIdentity& id) {
+    sim.beginRunWithCharacter(id);
     // Place the slice at Dusk with lower-terrace villagers walking into ProofHall,
     // player just inside the South Gate facing ProofHall, and 1 hound outside the gate.
     sim.debugClearEnemies();
@@ -42,23 +44,33 @@ void setupWitnessSlice(Simulation& sim, WitnessCamera& cam, int sw, int sh) {
     cam.reset({static_cast<float>(pl0.pos.x), kTerraceY, static_cast<float>(pl0.pos.z)}, 38.0f);
 }
 
-void drawCenteredOverlay(int sw, int sh, const char* title, const char* hint, Color titleCol) {
-    DrawRectangle(0, 0, sw, sh, {12, 16, 20, 175});
-    const int tSize = 44;
-    const int hSize = 18;
-    DrawText(title, sw / 2 - MeasureText(title, tSize) / 2, sh / 2 - 44, tSize, titleCol);
-    DrawText(hint, sw / 2 - MeasureText(hint, hSize) / 2, sh / 2 + 16, hSize,
-             {216, 208, 192, 232});
+void drawCenteredOverlay(const WitnessScene& scene, int sw, int sh,
+                         const char* title, const char* hint, Color titleCol,
+                         const char* subHint = nullptr) {
+    DrawRectangle(0, 0, sw, sh, {12, 16, 20, 178});
+    const float tSize = 44.0f;
+    const float hSize = 18.0f;
+    scene.drawUiText(title, (static_cast<float>(sw) - scene.measureUiText(title, tSize, true)) * 0.5f,
+                     static_cast<float>(sh) * 0.5f - 54.0f, tSize, titleCol, true);
+    scene.drawUiText(hint, (static_cast<float>(sw) - scene.measureUiText(hint, hSize, false)) * 0.5f,
+                     static_cast<float>(sh) * 0.5f + 12.0f, hSize, {220, 212, 198, 236}, false);
+    if (subHint != nullptr) {
+        const float sSize = 15.0f;
+        scene.drawUiText(
+            subHint, (static_cast<float>(sw) - scene.measureUiText(subHint, sSize, false)) * 0.5f,
+            static_cast<float>(sh) * 0.5f + 42.0f, sSize, {182, 194, 196, 224}, false);
+    }
 }
 
-void drawHelpOverlay(int sw, int sh) {
+void drawHelpOverlay(const WitnessScene& scene, int sw, int sh) {
     const int pw = std::min(sw - 64, 520);
-    const int ph = 310;
+    const int ph = 318;
     const int px = (sw - pw) / 2;
     const int py = (sh - ph) / 2;
-    DrawRectangle(px, py, pw, ph, {16, 22, 26, 230});
-    DrawRectangleLines(px, py, pw, ph, {178, 160, 124, 180});
-    DrawText("FIELD MANUAL", px + 24, py + 20, 22, {224, 214, 192, 240});
+    DrawRectangle(px, py, pw, ph, {16, 21, 25, 234});
+    DrawRectangleLines(px, py, pw, ph, {178, 160, 124, 185});
+    scene.drawUiText("FIELD MANUAL", static_cast<float>(px + 24), static_cast<float>(py + 18),
+                     22.0f, {226, 218, 200, 244}, true);
     const char* lines[] = {
         "WASD           Move (camera-relative)",
         "Tab / MMB      Toggle mouse look / Drag orbit yaw",
@@ -73,9 +85,12 @@ void drawHelpOverlay(int sw, int sh) {
         "P / Esc        Pause / close overlay",
     };
     for (int i = 0; i < 11; ++i) {
-        DrawText(lines[i], px + 24, py + 58 + i * 20, 13, {196, 206, 208, 230});
+        scene.drawUiText(lines[i], static_cast<float>(px + 24),
+                         static_cast<float>(py + 56 + i * 21), 14.0f,
+                         {200, 210, 212, 234}, false);
     }
-    DrawText("Press H, F1, or Esc to close", px + 24, py + ph - 28, 12, {158, 168, 170, 215});
+    scene.drawUiText("Press H, F1, or Esc to close", static_cast<float>(px + 24),
+                     static_cast<float>(py + ph - 28), 12.5f, {164, 174, 178, 218}, false);
 }
 
 }  // namespace
@@ -88,11 +103,14 @@ int runWitnessInteractive(bool startAtProofSlice) {
     SoundBank audio;
     audio.init();
 
+    uint32_t charRollCounter = 0u;
+    CharacterIdentity activeChar = CharacterIdentity{"Lin Shen", AptitudeGrade::C, 50, BASE_WORLD_SEED};
+
     WitnessCamera cam;
     const int initW = std::max(1, GetScreenWidth());
     const int initH = std::max(1, GetScreenHeight());
     if (startAtProofSlice) {
-        setupWitnessSlice(sim, cam, initW, initH);
+        setupWitnessSlice(sim, cam, initW, initH, activeChar);
     } else {
         sim.resetTitle();
         cam.setWorld(&sim.debugWorld());
@@ -106,8 +124,8 @@ int runWitnessInteractive(bool startAtProofSlice) {
     auto restart = [&]() {
         const int sw = std::max(1, GetScreenWidth());
         const int sh = std::max(1, GetScreenHeight());
-        if (startAtProofSlice) setupWitnessSlice(sim, cam, sw, sh);
-        else setupCompoundRun(sim, cam, sw, sh);
+        if (startAtProofSlice) setupWitnessSlice(sim, cam, sw, sh, activeChar);
+        else setupCompoundRun(sim, cam, sw, sh, activeChar);
     };
 
     bool showTelemetry = startAtProofSlice;
@@ -141,6 +159,10 @@ int runWitnessInteractive(bool startAtProofSlice) {
 
         if (st == ScreenState::Title) {
             releaseCursor();
+            if (IsKeyPressed(KEY_N)) {
+                ++charRollCounter;
+                activeChar = rollCharacterIdentity(BASE_WORLD_SEED + charRollCounter * 9973u);
+            }
             if (confirmPressed) {
                 restart();
                 accumulator = 0.0;
@@ -294,21 +316,28 @@ int runWitnessInteractive(bool startAtProofSlice) {
             scene.renderMinimalHud(cam, sim, sw, sh, showTelemetry);
         }
         if (drawState == ScreenState::Title) {
-            drawCenteredOverlay(sw, sh, "REVEREND ENGINE",
-                                "Press Enter to Begin  |  Esc / Q to Quit",
-                                {216, 196, 148, 240});
+            char charBuf[128];
+            std::snprintf(charBuf, sizeof(charBuf),
+                          "Vessel: %s  |  Innate Aptitude: Grade %s (%d%%)",
+                          activeChar.name.c_str(), aptitudeGradeName(activeChar.aptitude),
+                          activeChar.aperturePct);
+            drawCenteredOverlay(scene, sw, sh, "REVEREND ENGINE",
+                                "Press Enter to Begin  |  N Roll Vessel  |  Esc / Q Quit",
+                                {220, 200, 152, 242}, charBuf);
         } else if (drawState == ScreenState::Paused) {
-            drawCenteredOverlay(sw, sh, "PAUSED", "Esc / P Resume  |  R Restart  |  Q Quit",
-                                {218, 210, 194, 240});
+            drawCenteredOverlay(scene, sw, sh, "PAUSED",
+                                "Esc / P Resume  |  R Restart  |  Q Quit",
+                                {222, 214, 198, 242});
         } else if (drawState == ScreenState::Victory) {
-            drawCenteredOverlay(sw, sh, "APERTURE REFINED",
+            drawCenteredOverlay(scene, sw, sh, "APERTURE REFINED",
                                 "Press R or Enter to Restart  |  Q Quit",
-                                {198, 174, 122, 240});
+                                {204, 180, 126, 242});
         } else if (drawState == ScreenState::Defeat) {
-            drawCenteredOverlay(sw, sh, "DEFEATED", "Press R or Enter to Rise  |  Q Quit",
-                                {186, 68, 56, 240});
+            drawCenteredOverlay(scene, sw, sh, "DEFEATED",
+                                "Press R or Enter to Rise  |  Q Quit",
+                                {192, 74, 62, 242});
         }
-        if (showHelp) drawHelpOverlay(sw, sh);
+        if (showHelp) drawHelpOverlay(scene, sw, sh);
         EndDrawing();
     }
 

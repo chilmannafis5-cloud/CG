@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (Phase 3.6 complete — forensic trace ledger, mandatory Tamper scars, rank-gated countermeasures, epistemic rumor network, & evidence-based investigator sweep adapted from `Ve-eng`; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (**Phase 3 COMPLETE** — Phase 3.7 adds character identity & innate aptitude A/B/C/D, pooled dynamic `NavGrid` gate masks + off-mesh links, binary checksum `Snapshot`, and clean System UI `Segoe UI` typography; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -49,14 +49,13 @@ Current verification status:
 | Check | Result |
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
-| Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **121 passed, 0 failed** (sim + forensics/rumors + DS2 feel + classless loadout/Rank 1–5 + Lumberjack chain + True 3D Witness TPP) |
-| `build.bat capture` | **10 saved, 0 failed** (True 3D Witness TPP) |
+| Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`**, **`RAW_DRAWTEXT_HITS=0`** |
+| `reverend_engine.exe --smoke` | **127 passed, 0 failed** (sim + identity/aptitude + dynamic NavGrid + Snapshot + forensics + DS2 + loadout/Rank + Lumberjack + Witness TPP) |
+| `build.bat capture` | **10 saved, 0 failed** (clean `Segoe UI` System UI typography visually verified) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `7dfbb8916571e410`) |
-| `reverend_engine.exe --probe-witness` (Phase 3.5b `6704c60`, contended) | **`10 passed, 1 failed`** — **`Probe 7c (1920x1080) FAIL`** (`max=48.35 ms`) while 30 `waterfox` processes (~3,659.5 MB RAM, owner core-movement research) were active. Superseded by Phase 3.6 `11/0` below. |
-| `reverend_engine.exe --probe-witness` (Phase 3.6) | **11 passed, 0 failed** (`720p p50=4.95/p95=7.63/max=11.98 ms`, `1080p p50=7.20/p95=10.79/max=18.16 ms`, `P8 max=8.18 ms`, `P10 drift=-24.5%`) |
-| `reverend_engine.exe --soak 3` (Phase 3.6) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xce4b129f1286e27f`**, 23 villagers, 56 buildings, `207.3 s`) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `0c51ab46b2bb82b3`) |
+| `reverend_engine.exe --probe-witness` (Phase 3.7) | **11 passed, 0 failed** (`720p p50=5.09/p95=7.54/max=11.72 ms`, `1080p p50=7.68/p95=10.68/max=24.19 ms`, `P8 max=10.93 ms`, `P10 drift=-1.4%`) |
+| `reverend_engine.exe --soak 3` (Phase 3.7) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xb1057ec760413104`**, 23 villagers, 56 buildings, **`40.0 s`** — 5.2× faster via pooled A*!) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
@@ -67,7 +66,7 @@ outside the active codebase at `OLD-PROJECT/legacy-2.5d-isometric/` (untracked).
 ## 3. Controls
 
 `WASD` move (screen-relative) - mouse aim - `LMB`/`J` slash - `Q` Moonlight Gu -
-`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `F` toggle enemy lock-on - `E` offer stones at the
+`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `F` toggle enemy lock-on - `N` roll vessel/aptitude (Title screen) - `E` offer stones at the
 altar, trade with the merchant, donate 1 Primeval Stone at the clan pavilion (if nearby,
 treasury not full), villager dialogue - `C`/`Tab` camera toggle - wheel zoom
 (0.92-4.4 Locked, 0.55-2.6 RTS) - `Z`/`X` smooth view rotation (also `MMB` drag in
@@ -100,8 +99,9 @@ src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smok
                             --capture <dir>, --soak [days], --probe-camera-independence,
                             --test-proof-slice, --witness-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 121-check deterministic sim + forensics + DS2 + loadout/Rank + Lumberjack + 3D Witness smoke
-src/sim/cultivation.hpp     classless LoadoutProfile, apparatus limits & TierPerception (Rank 1–5 gulf)
+src/verify/smoke.cpp        runSmoke: 127-check deterministic sim + identity/NavGrid/Snapshot + forensics + DS2 + loadout + Lumberjack + Witness smoke
+src/core/snapshot.hpp       deterministic binary SnapshotWriter/Reader with 64-bit checksum
+src/sim/cultivation.hpp     CharacterIdentity/Aptitude (A/B/C/D), classless LoadoutProfile & TierPerception
 src/sim/forensics.hpp       TraceLedger (Tamper scars), RumorNetwork & InvestigatorReport
 src/verify/capture.cpp      runCapture: 10 named True 3D Witness TPP screenshots
 src/verify/soak.cpp         runSoak: multi-day determinism + invariant checks on Simulation
@@ -244,9 +244,9 @@ shared constants such as `TREASURY_STONE_CAP` live in `src/sim/simulation.hpp`.
   or smash open when broken barricades are breached by a wolf tide) exists.
 - Villagers who flee can overlap buildings: the flee goal uses the same door points but
   the crowd separation ignores indoors villagers only.
-- Character creation and innate cultivation aptitude are not implemented; the prototype
-  still uses "Fang Yuan" placeholder labels. See `docs/DESIGN.md` §12 for the intended
-  design.
+- Character identity and innate aptitude (A/B/C/D, weighted deterministic roll) are now
+  implemented in `src/sim/cultivation.hpp` (`rollCharacterIdentity`, default `Lin Shen`,
+  Grade `C`, `50%`). All `"Fang Yuan"` placeholders are removed from active `src/`.
 
 ## 9. Next steps (revised roadmap order)
 
@@ -304,17 +304,23 @@ Next, in the revised order:
      `ability_system.hpp`). Verified `smoke 115/0`, `slice 11/0`, `probe-camind 7/0`
      (`896cd8acfe16160d`), `capture 10/0`, `soak 3 8/0` (`0x0276869b09656b54`),
      `probe-witness 10/1` (`7c` max spike under 30 `waterfox` processes ~3.66 GB RAM).
-   - **3.6 (this commit):** investigation, multi-channel trace ledger (`Physical`, `Scent`,
+   - **3.6 (`ea6a245`):** investigation, multi-channel trace ledger (`Physical`, `Scent`,
      `Metaphysical`, `Corpse`, mandatory `Tamper` scar), rank-gated countermeasures,
      epistemic NPC rumor network, & evidence-based investigator sweep
      (`src/sim/forensics.hpp`, adapted from `Ve-eng` `forensics.hpp`). Verified
      `smoke 121/0`, `slice 11/0`, `probe-camind 7/0` (`7dfbb8916571e410`), `capture 10/0`,
      `soak 3 8/0` (`0xce4b129f1286e27f`), `probe-witness 11/0`.
-   - **3.7 (next):** character creation + innate aptitude (`docs/DESIGN.md §12`), dynamic
-     `NavGrid` gate masks + off-mesh links & binary snapshot save/load (`Ve-eng`).
-   - **Phase 4:** dark-xianxia visual & 3D world upgrade (adapted from `ENGGINE--` V.1:
-     `material_baker`, `mesh_builder`, `equation_light` + ACES Post-FX over Early-Z,
-     2-bone IK + Verlet cloth rig, `FlatBvh`/`PhysicsWorld`).
+   - **3.7 (this commit — Phase 3 COMPLETE):** character identity + innate aptitude
+     A/B/C/D (`docs/DESIGN.md` §12, zero `"Fang Yuan"` placeholders in runtime code),
+     pooled zero-alloc `NavGrid` A* with dynamic gate masks & off-mesh links (`soak 3`
+     **207.3 s -> 40.0 s!**), binary checksum `Snapshot` (`src/core/snapshot.hpp`), and
+     clean System UI (`Segoe UI`) typography across HUD & overlays (`RAW_DRAWTEXT_HITS=0`).
+     Verified `smoke 127/0`, `slice 11/0`, `probe-camind 7/0` (`0c51ab46b2bb82b3`),
+     `capture 10/0`, `soak 3 8/0` (`0xb1057ec760413104`, `40.0 s`), `probe-witness 11/0`.
+   - **Phase 4 (next):** dark-xianxia visual & 3D world upgrade (adapted from `ENGGINE--` V.1:
+     `4.1` `material_baker` + `mesh_builder` curved eaves/lanterns/bridges/pagoda over
+     Dual-Shader Early-Z; `4.2` `equation_light` cones + ACES Post-FX; `4.3` 2-bone IK +
+     Verlet cloth rig & VFX; `4.4` `FlatBvh`/`PhysicsWorld`).
 4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands
@@ -328,8 +334,8 @@ cmd /c build.bat probe-witness
 cmd /c build.bat soak 15
 ```
 
-Expected: smoke `121/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
-(`7dfbb8916571e410`), probe-witness `11/0`, soak 3 `8/0` (`0xce4b129f1286e27f`).
+Expected: smoke `127/0`, capture `10/0`, slice test `11/0`, probe-camind `7/0`
+(`0c51ab46b2bb82b3`), probe-witness `11/0`, soak 3 `8/0` (`0xb1057ec760413104`, ~40 s).
 
 ---
 

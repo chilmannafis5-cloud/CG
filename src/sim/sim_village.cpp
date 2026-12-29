@@ -84,6 +84,7 @@ void Simulation::buildVillageRegistry() {
     // out, so the authored village props are passed in explicitly. Cell 0.75 m
     // with a 0.45 m agent radius can never slip between the 0.55 m-thick walls.
     nav_.build(world_, -166.0, -126.5, 166.0, 126.5, 0.75f, 0.45f, &villageProps());
+    nav_.clearDynamicObstacles();
 
     auto doorRadius = [](const Prop& p) {
         switch (p.kind) {
@@ -846,6 +847,12 @@ void Simulation::startWolfTide() {
 void Simulation::setVillageGates(bool closed) {
     gatesClosed_ = closed;
     world_.setGatesClosed(closed);
+    // Toggle dynamic NavGrid obstacle masks directly — zero full rebuild needed.
+    for (const Prop& p : villageProps()) {
+        if (p.kind != PropKind::Gate) continue;
+        nav_.setDynamicBlockedRect(p.x - p.w * 0.5, p.z - p.d * 0.5,
+                                   p.x + p.w * 0.5, p.z + p.d * 0.5, closed, 0.45);
+    }
 }
 
 void Simulation::endWolfTide() {

@@ -19,6 +19,7 @@
 #include "core/prng.hpp"
 #include "core/scheduler.hpp"
 #include "core/simhash.hpp"
+#include "core/snapshot.hpp"
 #include "core/theme.hpp"
 #include "sim/cultivation.hpp"
 #include "sim/forensics.hpp"
@@ -152,6 +153,7 @@ struct Player {
     float bufferMoveMag = 0.0f;
 
     int cultivationRank = 1;
+    CharacterIdentity identity;
     LoadoutProfile loadout;
     LoadoutSummary cachedLoadout{};
     float auraPressure = 0.0f;
@@ -338,6 +340,7 @@ public:
     // --- lifecycle & canonical stepping --------------------------------------
     void resetTitle();
     void beginRun();
+    void beginRunWithCharacter(const CharacterIdentity& id);
     void pauseGame();
     void resumeGame();
     void step(float dt, const SimCommand& cmd);
@@ -359,6 +362,10 @@ public:
     void debugSpawnEnemyAt(double x, double z, int variant, int rank = 1);
     void debugRestorePlayer();
     int debugPlayerRank() const { return player_.cultivationRank; }
+    const CharacterIdentity& debugCharacter() const { return player_.identity; }
+    void debugSetCharacter(const CharacterIdentity& id);
+    std::vector<uint8_t> serializeCoreSnapshot() const;
+    bool deserializeCoreSnapshot(const std::vector<uint8_t>& bytes);
     float debugAuraPressure() const { return player_.auraPressure; }
     const LoadoutProfile& debugLoadout() const { return player_.loadout; }
     const LoadoutSummary& debugLoadoutSummary() const { return player_.cachedLoadout; }

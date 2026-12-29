@@ -81,11 +81,14 @@ int runCapture(const std::string& dirArg) {
         BeginDrawing();
         scene.render(cam, sim, worldTime, true);
         if (overlayTitle) {
-            DrawRectangle(0, 0, 1280, 720, {12, 16, 20, 170});
-            DrawText(overlayTitle, 640 - MeasureText(overlayTitle, 44) / 2, 316, 44, titleCol);
+            DrawRectangle(0, 0, 1280, 720, {12, 16, 20, 176});
+            scene.drawUiText(overlayTitle,
+                             (1280.0f - scene.measureUiText(overlayTitle, 44.0f, true)) * 0.5f,
+                             306.0f, 44.0f, titleCol, true);
             if (overlayHint) {
-                DrawText(overlayHint, 640 - MeasureText(overlayHint, 18) / 2, 376, 18,
-                         {216, 208, 192, 232});
+                scene.drawUiText(overlayHint,
+                                 (1280.0f - scene.measureUiText(overlayHint, 18.0f, false)) * 0.5f,
+                                 372.0f, 18.0f, {220, 212, 198, 236}, false);
             }
         } else {
             scene.renderMinimalHud(cam, sim, 1280, 720, true);

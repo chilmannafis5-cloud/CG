@@ -34,6 +34,11 @@ public:
     void renderMinimalHud(const WitnessCamera& cam, const Simulation& sim, int viewW, int viewH,
                           bool showTelemetry) const;
 
+    // Clean System UI typography helpers (Segoe UI / Spectral fallback).
+    void drawUiText(const char* text, float x, float y, float fontSize, Color color,
+                    bool bold = false) const;
+    float measureUiText(const char* text, float fontSize, bool bold = false) const;
+
     // Sky/mist clear color for consistency between screen and RenderTexture passes.
     Color mistClearColor() const { return {26, 36, 42, 255}; }
 
@@ -96,6 +101,10 @@ private:
     WitnessShader cutoutShader_{};
     Model unitCube_{};
     Model unitCyl_{};
+    Font uiFont_{};
+    Font uiFontBold_{};
+    bool uiFontLoaded_ = false;
+    bool uiFontBoldLoaded_ = false;
     PlayerRigState playerRig_{};
     double lastWorldTime_ = 0.0;
     float lastCutoutAlpha_ = -1.0f;

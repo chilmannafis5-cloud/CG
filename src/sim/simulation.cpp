@@ -138,6 +138,7 @@ void Simulation::resetTitle() {
     altarReadyAnnounced_ = false;
     toastT_ = toastDur_ = 0.0f;
     player_ = Player{};
+    player_.identity = CharacterIdentity{"Lin Shen", AptitudeGrade::C, 50, BASE_WORLD_SEED};
     equipStarterCultivatorLoadout(player_.loadout);
     refreshPlayerLoadout();
     world_.reset(BASE_WORLD_SEED + runIndex_ * 7919U);
@@ -170,6 +171,7 @@ void Simulation::beginRun() {
     ghostTimer_ = 0.0f;
     playTime_ = 0.0;
     player_ = Player{};
+    player_.identity = CharacterIdentity{"Lin Shen", AptitudeGrade::C, 50, BASE_WORLD_SEED};
     equipStarterCultivatorLoadout(player_.loadout);
     refreshPlayerLoadout();
     altarNearby_ = false;
@@ -206,6 +208,12 @@ void Simulation::beginRun() {
     spawnVillagers();
     showToast("Gather 5 Primeval Stones, then offer them at the Spirit Gu Altar.", pal::GoldBright, 4.6f);
     emitSfx(Sfx::Click, 0.9f, 0.9f);
+}
+
+void Simulation::beginRunWithCharacter(const CharacterIdentity& id) {
+    beginRun();
+    debugSetCharacter(id);
+    player_.essence = player_.maxEssence;
 }
 
 void Simulation::pauseGame() {
@@ -318,12 +326,153 @@ void Simulation::debugRestorePlayer() {
 void Simulation::refreshPlayerLoadout() {
     const int rk = std::clamp(player_.cultivationRank, 1, 5);
     player_.cultivationRank = rk;
+    const float aptCap = aptitudeEssenceCapacityScale(player_.identity.aperturePct);
+    player_.maxEssence = 100.0f * aptCap;
+    player_.essence = std::min(player_.essence, player_.maxEssence);
     LoadoutLimits lim = player_.loadout.limits();
     lim.ownerRank = rk;
-    lim.maxEssenceUpkeep = 100.0f + 45.0f * static_cast<float>(rk - 1);
+    lim.maxEssenceUpkeep = (100.0f + 45.0f * static_cast<float>(rk - 1)) * aptCap;
     lim.maxStrain = 100.0f + 40.0f * static_cast<float>(rk - 1);
     player_.loadout.setLimits(lim);
     player_.cachedLoadout = player_.loadout.evaluate();
+}
+
+void Simulation::debugSetCharacter(const CharacterIdentity& id) {
+    player_.identity = id;
+    player_.identity.aperturePct = std::clamp(player_.identity.aperturePct, 20, 99);
+    if (player_.identity.name.empty()) player_.identity.name = "Lin Shen";
+    refreshPlayerLoadout();
+}
+
+std::vector<uint8_t> Simulation::serializeCoreSnapshot() const {
+    SnapshotWriter w(1u);
+    w.writeI32(dayNumber_);
+    w.writeF32(dayClock_);
+    w.writeI32(stones_);
+    w.writeI32(kills_);
+    w.writeU32(gatesClosed_ ? 1u : 0u);
+    w.writeI32(timberStock_);
+    w.writeI32(barricadeIntegrity_);
+    w.writeU32(villageDesperate_ ? 1u : 0u);
+
+    w.writeString(player_.identity.name);
+    w.writeU32(static_cast<uint32_t>(player_.identity.aptitude));
+    w.writeI32(player_.identity.aperturePct);
+    w.writeU32(player_.identity.originSeed);
+
+    w.writeF64(player_.pos.x);
+    w.writeF64(player_.pos.z);
+    w.writeF32(player_.hp);
+    w.writeF32(player_.stamina);
+    w.writeF32(player_.essence);
+    w.writeI32(player_.cultivationRank);
+
+    const auto& mods = player_.loadout.modules();
+    w.writeU32(static_cast<uint32_t>(mods.size()));
+    for (const EquipmentModule& m : mods) {
+        w.writeU32(m.id);
+        w.writeU32(static_cast<uint32_t>(m.slot));
+        w.writeU32(m.pathTagId);
+        w.writeString(m.name);
+        w.writeI32(m.rank);
+        w.writeF32(m.weight);
+        w.writeF32(m.noise);
+        w.writeF32(m.essenceUpkeep);
+        w.writeF32(m.strainCost);
+        w.writeF32(m.powerBonus);
+        w.writeU32(m.capabilities);
+        w.writeU32(m.active ? 1u : 0u);
+    }
+
+    w.writeU32(investigator_.dispatched ? 1u : 0u);
+    w.writeI32(investigator_.investigatorRank);
+    w.writeU32(investigator_.suspectedActorId);
+    w.writeF64(investigator_.lastTrackedPos.x);
+    w.writeF64(investigator_.lastTrackedPos.z);
+    w.writeI32(investigator_.traceHits);
+    w.writeI32(investigator_.tamperHits);
+    w.writeF32(investigator_.suspicion);
+    return w.finalize();
+}
+
+bool Simulation::deserializeCoreSnapshot(const std::vector<uint8_t>& bytes) {
+    SnapshotReader r(bytes);
+    if (!r.ok() || r.schemaVersion() != 1u) return false;
+
+    const int dayNum = r.readI32();
+    const float dayClk = r.readF32();
+    const int st = r.readI32();
+    const int kl = r.readI32();
+    const bool gc = (r.readU32() != 0u);
+    const int ts = r.readI32();
+    const int bi = r.readI32();
+    const bool vd = (r.readU32() != 0u);
+
+    CharacterIdentity id;
+    id.name = r.readString();
+    id.aptitude = static_cast<AptitudeGrade>(std::min<uint32_t>(r.readU32(), 3u));
+    id.aperturePct = std::clamp(r.readI32(), 20, 99);
+    id.originSeed = r.readU32();
+
+    const double px = r.readF64();
+    const double pz = r.readF64();
+    const float php = r.readF32();
+    const float pst = r.readF32();
+    const float pes = r.readF32();
+    const int prk = std::clamp(r.readI32(), 1, 5);
+
+    const uint32_t modCount = r.readU32();
+    if (!r.ok() || modCount > 128u) return false;
+    std::vector<EquipmentModule> mods;
+    mods.reserve(modCount);
+    for (uint32_t i = 0; i < modCount; ++i) {
+        EquipmentModule m;
+        m.id = r.readU32();
+        m.slot = static_cast<ModuleSlot>(std::min<uint32_t>(r.readU32(), 3u));
+        m.pathTagId = r.readU32();
+        m.name = r.readString();
+        m.rank = std::clamp(r.readI32(), 1, 5);
+        m.weight = r.readF32();
+        m.noise = r.readF32();
+        m.essenceUpkeep = r.readF32();
+        m.strainCost = r.readF32();
+        m.powerBonus = r.readF32();
+        m.capabilities = r.readU32();
+        m.active = (r.readU32() != 0u);
+        mods.push_back(m);
+    }
+
+    InvestigatorReport inv;
+    inv.dispatched = (r.readU32() != 0u);
+    inv.investigatorRank = std::clamp(r.readI32(), 1, 5);
+    inv.suspectedActorId = r.readU32();
+    inv.lastTrackedPos.x = r.readF64();
+    inv.lastTrackedPos.z = r.readF64();
+    inv.traceHits = r.readI32();
+    inv.tamperHits = r.readI32();
+    inv.suspicion = r.readF32();
+    if (!r.ok()) return false;
+
+    dayNumber_ = std::max(1, dayNum);
+    dayClock_ = dayClk;
+    stones_ = st;
+    kills_ = kl;
+    setVillageGates(gc);
+    debugSetTimberStock(ts);
+    debugSetBarricadeIntegrity(bi);
+    villageDesperate_ = vd;
+
+    player_.identity = id;
+    player_.pos = {px, pz};
+    player_.hp = php;
+    player_.stamina = pst;
+    player_.cultivationRank = prk;
+    player_.loadout.clear();
+    for (const EquipmentModule& m : mods) player_.loadout.equip(m);
+    refreshPlayerLoadout();
+    player_.essence = std::clamp(pes, 0.0f, player_.maxEssence);
+    investigator_ = inv;
+    return true;
 }
 
 void Simulation::debugSetPlayerRank(int rank) {
@@ -449,6 +598,11 @@ uint64_t Simulation::stateHash() const {
     h.val(static_cast<uint32_t>(player_.bufferedAction));
     h.val(player_.bufferTimer);
     h.val(player_.cultivationRank);
+    h.val(static_cast<uint32_t>(player_.identity.name.size()));
+    for (char c : player_.identity.name) h.val(static_cast<uint32_t>(static_cast<uint8_t>(c)));
+    h.val(static_cast<uint32_t>(player_.identity.aptitude));
+    h.val(player_.identity.aperturePct);
+    h.val(player_.identity.originSeed);
     h.val(player_.auraPressure);
     player_.loadout.hashInto(h);
 
@@ -560,7 +714,8 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
     }
     if (pl.essenceDelay <= 0.0f) {
         const float essMult = pl.cachedLoadout.essenceStarved ? 0.40f : 1.0f;
-        pl.essence = std::min(pl.maxEssence, pl.essence + 8.5f * essMult * dt);
+        const float aptRegen = aptitudeEssenceRegenScale(pl.identity.aperturePct);
+        pl.essence = std::min(pl.maxEssence, pl.essence + 8.5f * essMult * aptRegen * dt);
     }
 
     // --- knockback ------------------------------------------------------------
@@ -579,7 +734,7 @@ void Simulation::updatePlayer(float dt, const SimCommand& cmd) {
     if (cmd.issueMoveOrder) {
         const D2 target = cmd.moveOrderTarget;
         if (blockedCircle(world_, target.x, target.z, PLAYER_RADIUS)) {
-            showToast("Fang Yuan cannot walk there.", pal::PaperDim, 1.5f);
+            showToast(player_.identity.name + " cannot walk there.", pal::PaperDim, 1.5f);
             emitSfx(Sfx::Deny, 0.7f);
             addRing(target, 0.12f, 0.55f, 0.28f, 0.0f, fade(pal::Cinnabar, 0.7f), 0.05f, 0.07);
         } else {
@@ -1394,7 +1549,7 @@ void Simulation::tryInteract() {
                 } else if (v.loyalty > 0.5f) {
                     line = "\"The clan has been good to us. We hold.\"";
                 } else if (v.loyalty < -0.4f) {
-                    line = "\"The clan forgets its people, Fang Yuan.\"";
+                    line = "\"The clan forgets its people, " + player_.identity.name + ".\"";
                 } else if (v.merchant && v.playerOpinion > 0.3f) {
                     line = "\"A regular customer! Come, look.\"";
                 } else {

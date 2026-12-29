@@ -14,9 +14,72 @@
 #include <vector>
 
 #include "core/math.hpp"
+#include "core/prng.hpp"
 #include "core/simhash.hpp"
 
 namespace re {
+
+// --- Character Identity & Innate Cultivation Aptitude (DESIGN.md §12) -------
+
+enum class AptitudeGrade : uint8_t { D = 0, C = 1, B = 2, A = 3 };
+
+inline const char* aptitudeGradeName(AptitudeGrade g) {
+    switch (g) {
+        case AptitudeGrade::A: return "A";
+        case AptitudeGrade::B: return "B";
+        case AptitudeGrade::C: return "C";
+        default: return "D";
+    }
+}
+
+struct CharacterIdentity {
+    std::string name = "Lin Shen";
+    AptitudeGrade aptitude = AptitudeGrade::C;
+    int aperturePct = 50;
+    uint32_t originSeed = 0u;
+};
+
+// Deterministic character roll (weighted A 8%, B 22%, C 45%, D 25%; zero wall-clock RNG).
+inline CharacterIdentity rollCharacterIdentity(uint32_t seed, const std::string& customName = "") {
+    static constexpr const char* kNames[] = {
+        "Lin Shen", "Gu Chen", "Bai Mo", "Shen Yue",
+        "Mo Han",   "Su Qing", "Yan Qiu", "Zhou Ming",
+    };
+    const uint32_t h1 = hashU32(seed ^ 0xA1B2C3D4u);
+    const uint32_t h2 = hashU32(seed ^ 0x55AA1234u);
+    const uint32_t h3 = hashU32(seed ^ 0x9E3779B9u);
+
+    CharacterIdentity id;
+    id.originSeed = seed;
+    id.name = customName.empty() ? std::string(kNames[h1 % 8u]) : customName;
+
+    const float roll = unitFloat(h2);
+    if (roll < 0.25f) {
+        id.aptitude = AptitudeGrade::D;
+        id.aperturePct = 20 + static_cast<int>(h3 % 20u);  // 20..39%
+    } else if (roll < 0.70f) {
+        id.aptitude = AptitudeGrade::C;
+        id.aperturePct = 40 + static_cast<int>(h3 % 20u);  // 40..59%
+    } else if (roll < 0.92f) {
+        id.aptitude = AptitudeGrade::B;
+        id.aperturePct = 60 + static_cast<int>(h3 % 20u);  // 60..79%
+    } else {
+        id.aptitude = AptitudeGrade::A;
+        id.aperturePct = 80 + static_cast<int>(h3 % 20u);  // 80..99%
+    }
+    return id;
+}
+
+// Calibrated so default Grade C (50%) keeps exact 1.00x baseline capacity/regen.
+inline float aptitudeEssenceCapacityScale(int aperturePct) {
+    const float pct = clampf(static_cast<float>(aperturePct) / 100.0f, 0.20f, 0.99f);
+    return 0.60f + 0.80f * pct;
+}
+
+inline float aptitudeEssenceRegenScale(int aperturePct) {
+    const float pct = clampf(static_cast<float>(aperturePct) / 100.0f, 0.20f, 0.99f);
+    return 0.65f + 0.70f * pct;
+}
 
 // Deterministic FNV-1a 32-bit tag for cultivation paths & attributes.
 constexpr uint32_t pathTag(const char* s) {

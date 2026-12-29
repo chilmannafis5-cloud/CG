@@ -649,6 +649,100 @@ int runSmoke() {
                  "investigator sweep builds suspicion from traces, tamper scars, and witnesses (susp=" +
                      std::to_string(rep.suspicion) + ")");
 
+        // Clean reset before Phase 3.7 checks.
+        s.beginRun();
+    }
+
+    // --- Character Aptitude, Dynamic Nav Masks & Binary Snapshot (Phase 3.7) -
+    {
+        // 1. Default identity removes "Fang Yuan" placeholder; roll is deterministic across seeds.
+        const re::CharacterIdentity& defId = sim.debugCharacter();
+        const re::CharacterIdentity r1a = re::rollCharacterIdentity(12345u);
+        const re::CharacterIdentity r1b = re::rollCharacterIdentity(12345u);
+        uint32_t gradeMask = 0u;
+        for (uint32_t seed = 1u; seed <= 80u; ++seed) {
+            const re::CharacterIdentity cid = re::rollCharacterIdentity(seed * 7919u);
+            gradeMask |= (1u << static_cast<uint32_t>(cid.aptitude));
+        }
+        ck.check(!defId.name.empty() && defId.name != "Fang Yuan" &&
+                     r1a.name == r1b.name && r1a.aptitude == r1b.aptitude &&
+                     r1a.aperturePct == r1b.aperturePct && gradeMask == 0x0Fu,
+                 "character identity replaces placeholder and spans A/B/C/D deterministically");
+
+        // 2. Emergent aptitude scaling (Grade A vs Grade D).
+        sim.debugSetCharacter({"A-Test", re::AptitudeGrade::A, 92, 1u});
+        const float maxEssA = sim.debugPlayer().maxEssence;
+        const float upkeepA = sim.debugLoadout().limits().maxEssenceUpkeep;
+        sim.debugSetCharacter({"D-Test", re::AptitudeGrade::D, 25, 2u});
+        const float maxEssD = sim.debugPlayer().maxEssence;
+        const float upkeepD = sim.debugLoadout().limits().maxEssenceUpkeep;
+        ck.check(maxEssA > maxEssD && upkeepA > upkeepD,
+                 "Grade A aptitude provides higher essence capacity & upkeep than Grade D");
+
+        // 3. Dynamic NavGrid gate mask toggles without full rebuild.
+        s.beginRun();
+        const bool openReach = sim.debugNavReachable({0.0, 108.0}, {0.0, 118.0});
+        sim.debugSetDay(1);
+        sim.debugSetTreasuryStones(12);
+        sim.debugSetClock(18.0f);
+        sim.debugFastForwardVillage(1.0f);
+        sim.debugSetClock(22.0f);
+        sim.debugFastForwardVillage(1.0f);
+        const bool closedReach = sim.debugNavReachable({0.0, 108.0}, {0.0, 118.0});
+        sim.debugSetClock(5.0f);
+        sim.debugFastForwardVillage(1.0f);
+        const bool reopenedReach = sim.debugNavReachable({0.0, 108.0}, {0.0, 118.0});
+        ck.check(openReach && !closedReach && reopenedReach,
+                 "dynamic NavGrid gate mask blocks South Gate at night and reopens at dawn");
+
+        // 4. NavGrid off-mesh links connect separated regions across solid walls.
+        re::NavGrid testNav;
+        testNav.buildEmpty(-10.0, -10.0, 10.0, 10.0, 1.0f);
+        testNav.setStaticBlockedRect(-0.5, -10.0, 0.5, 10.0, true, 0.0);
+        const bool blockedBefore = testNav.findPath({-5.0, 0.0}, {5.0, 0.0}).empty();
+        testNav.addOffMeshLink({-2.0, 0.0}, {2.0, 0.0}, 1.0f, 7u, true);
+        const bool reachableAfter = !testNav.findPath({-5.0, 0.0}, {5.0, 0.0}).empty();
+        ck.check(blockedBefore && reachableAfter,
+                 "NavGrid off-mesh link routes seamlessly across a dividing barrier");
+
+        // 5. Binary checksum Snapshot round-trip.
+        s.beginRun();
+        sim.debugSetCharacter({"Shen Yue", re::AptitudeGrade::A, 88, 99u});
+        sim.debugSetPlayerRank(3);
+        sim.debugSetStones(4);
+        sim.debugSetTimberStock(29);
+        sim.debugSetBarricadeIntegrity(73);
+        re::EquipmentModule blade;
+        blade.id = 42u;
+        blade.slot = re::ModuleSlot::Weapon;
+        blade.pathTagId = re::pathTag("blade");
+        blade.name = "Iron Fang";
+        blade.rank = 2;
+        blade.weight = 4.0f;
+        blade.powerBonus = 0.25f;
+        blade.capabilities = static_cast<uint32_t>(re::CapabilityFlag::Melee);
+        sim.debugEquipModule(blade);
+        const std::vector<uint8_t> snap = sim.serializeCoreSnapshot();
+
+        s.beginRun();  // reset live simulation completely
+        const bool loaded = sim.deserializeCoreSnapshot(snap);
+        ck.check(loaded && sim.debugCharacter().name == "Shen Yue" &&
+                     sim.debugCharacter().aptitude == re::AptitudeGrade::A &&
+                     sim.debugCharacter().aperturePct == 88 &&
+                     sim.debugPlayerRank() == 3 && sim.debugStones() == 4 &&
+                     sim.debugTimberStock() == 29 && sim.debugBarricadeIntegrity() == 73 &&
+                     sim.debugLoadout().modules().size() == 4u,
+                 "binary checksum Snapshot round-trips identity, rank, stocks, and loadout");
+
+        // 6. Corrupted snapshot is rejected without mutating live simulation state.
+        std::vector<uint8_t> badSnap = snap;
+        if (badSnap.size() > 16u) badSnap[12] ^= 0xFFu;
+        const int stonesBeforeBad = sim.debugStones();
+        const bool rejected = !sim.deserializeCoreSnapshot(badSnap);
+        ck.check(rejected && sim.debugStones() == stonesBeforeBad &&
+                     sim.debugCharacter().name == "Shen Yue",
+                 "corrupted Snapshot checksum is rejected without mutating state");
+
         // Clean reset before Village checks.
         s.beginRun();
     }
