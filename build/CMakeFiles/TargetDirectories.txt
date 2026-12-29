@@ -1,5 +1,0 @@
-C:/Users/HP/Desktop/MANIM/build/CMakeFiles/reverend_engine.dir
-C:/Users/HP/Desktop/MANIM/build/CMakeFiles/run.dir
-C:/Users/HP/Desktop/MANIM/build/CMakeFiles/smoke.dir
-C:/Users/HP/Desktop/MANIM/build/CMakeFiles/edit_cache.dir
-C:/Users/HP/Desktop/MANIM/build/CMakeFiles/rebuild_cache.dir
