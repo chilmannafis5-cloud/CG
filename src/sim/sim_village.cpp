@@ -1,4 +1,4 @@
-#include "game/game.hpp"
+#include "sim/simulation.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -42,14 +42,14 @@ constexpr float FLEE_RADIUS = 7.0f;   // villagers run home when a beast is this
 // Villagers - the people of Gu Yue Village
 // ============================================================================
 
-D2 Game::debugMerchantPos() const {
+D2 Simulation::debugMerchantPos() const {
     for (const Villager& v : villagers_) {
         if (v.merchant) return v.pos;
     }
     return kMerchantSpot;
 }
 
-int Game::merchantPrice() const {
+int Simulation::merchantPrice() const {
     // Stones are the commodity: a full spring makes the draught cheap, a dry
     // one makes it expensive. The peddler's opinion of you is the second lever.
     int price = (wellIdx_ >= 0 && villageBuildings_[static_cast<size_t>(wellIdx_)].stock >= 3) ? 1 : 2;
@@ -63,12 +63,12 @@ int Game::merchantPrice() const {
     return std::clamp(price, 1, 3);
 }
 
-D2 Game::debugPavilionDoor() const {
+D2 Simulation::debugPavilionDoor() const {
     return treasuryIdx_ >= 0 ? villageBuildings_[static_cast<size_t>(treasuryIdx_)].door
                             : D2{-14.5, -13.5};
 }
 
-void Game::buildVillageRegistry() {
+void Simulation::buildVillageRegistry() {
     villageBuildings_.clear();
     // The settlement layout is authoritative even where chunks are streamed
     // out, so the authored village props are passed in explicitly. Cell 0.75 m
@@ -139,7 +139,7 @@ void Game::buildVillageRegistry() {
     lastSpeech_.clear();
 }
 
-void Game::spawnVillagers() {
+void Simulation::spawnVillagers() {
     villagers_.clear();
 
     std::vector<int> homes;
@@ -233,13 +233,13 @@ void Game::spawnVillagers() {
     bonds_.assign(villagers_.size() * villagers_.size(), 0.0f);
 }
 
-void Game::updateVillage(float dt) {
+void Simulation::updateVillage(float dt) {
     updateResources(dt);
     updateVillagers(dt);
     updateSecurity(dt);
 }
 
-void Game::updateResources(float dt) {
+void Simulation::updateResources(float dt) {
     // --- origin: the spirit spring condenses stones into the village well ---
     if (wellIdx_ >= 0) {
         VillageBuilding& well = villageBuildings_[static_cast<size_t>(wellIdx_)];
@@ -359,7 +359,7 @@ void Game::updateResources(float dt) {
     }
 }
 
-void Game::updateVillagers(float dt) {
+void Simulation::updateVillagers(float dt) {
     auto firstOf = [this](BuildingRole role) -> int {
         for (int i = 0; i < static_cast<int>(villageBuildings_.size()); ++i) {
             if (villageBuildings_[i].role == static_cast<uint8_t>(role)) return i;
@@ -582,7 +582,7 @@ void Game::updateVillagers(float dt) {
     }
 }
 
-void Game::updateSecurity(float dt) {
+void Simulation::updateSecurity(float dt) {
     guardCooldown_ = std::max(0.0f, guardCooldown_ - dt);
     if (guardCooldown_ > 0.0f) return;
     for (const Villager& v : villagers_) {
@@ -609,7 +609,7 @@ void Game::updateSecurity(float dt) {
     }
 }
 
-void Game::hurtVillager(Villager& v, float dmg) {
+void Simulation::hurtVillager(Villager& v, float dmg) {
     if (v.inside || v.wounded) return;
     v.hp -= dmg;
     addFloatText(v.pos, 1.9f, "-" + std::to_string(static_cast<int>(std::lround(dmg))),
@@ -622,11 +622,11 @@ void Game::hurtVillager(Villager& v, float dmg) {
         v.lastGoal = -2;
         if (wolfTide_) ++tideWounds_;
         showToast("A villager was wounded - a pair of hands leaves the trades.", pal::Cinnabar, 2.6f);
-        if (audioReady_) audio_.play(Sfx::Hurt, 0.6f, 1.2f);
+        emitSfx(Sfx::Hurt, 0.6f, 1.2f);
     }
 }
 
-void Game::startWolfTide() {
+void Simulation::startWolfTide() {
     if (wolfTide_) return;
     wolfTide_ = true;
     tideWounds_ = 0;
@@ -642,16 +642,16 @@ void Game::startWolfTide() {
         }
     }
     showToast("Wolf tide! The pack presses the gates.", pal::Cinnabar, 4.0f, true);
-    cam_.addShake(2.0f);
-    if (audioReady_) audio_.play(Sfx::Defeat, 0.5f, 1.4f);
+    emitShake(2.0f);
+    emitSfx(Sfx::Defeat, 0.5f, 1.4f);
 }
 
-void Game::setVillageGates(bool closed) {
+void Simulation::setVillageGates(bool closed) {
     gatesClosed_ = closed;
     world_.setGatesClosed(closed);
 }
 
-void Game::endWolfTide() {
+void Simulation::endWolfTide() {
     if (!wolfTide_) return;
     wolfTide_ = false;
     int scattered = 0;
@@ -674,7 +674,7 @@ void Game::endWolfTide() {
               pal::GoldBright, 4.2f);
 }
 
-int Game::debugVillagersInside() const {
+int Simulation::debugVillagersInside() const {
     int n = 0;
     for (const Villager& v : villagers_) {
         if (v.inside) ++n;
@@ -682,12 +682,12 @@ int Game::debugVillagersInside() const {
     return n;
 }
 
-void Game::debugFastForwardVillage(float seconds) {
+void Simulation::debugFastForwardVillage(float seconds) {
     constexpr float kStep = 1.0f / 60.0f;
     for (float t = 0.0f; t < seconds; t += kStep) updateVillage(kStep);
 }
 
-void Game::debugFastForwardCombat(float seconds) {
+void Simulation::debugFastForwardCombat(float seconds) {
     constexpr float kStep = 1.0f / 60.0f;
     for (float t = 0.0f; t < seconds; t += kStep) {
         updateEnemies(kStep);
@@ -698,7 +698,7 @@ void Game::debugFastForwardCombat(float seconds) {
     }
 }
 
-int Game::debugWoundedVillagers() const {
+int Simulation::debugWoundedVillagers() const {
     int n = 0;
     for (const Villager& v : villagers_) {
         if (v.wounded) ++n;
@@ -706,7 +706,7 @@ int Game::debugWoundedVillagers() const {
     return n;
 }
 
-int Game::debugVillagersFleeing() const {
+int Simulation::debugVillagersFleeing() const {
     int n = 0;
     for (const Villager& v : villagers_) {
         if (!v.inside && !v.wounded && v.home >= 0 && v.lastGoal == v.home) ++n;
@@ -714,7 +714,7 @@ int Game::debugVillagersFleeing() const {
     return n;
 }
 
-D2 Game::debugGuardOnDutyPost() const {
+D2 Simulation::debugGuardOnDutyPost() const {
     for (const Villager& v : villagers_) {
         if (v.role != static_cast<uint8_t>(VillagerRole::Guard)) continue;
         if (v.unpaid || v.wounded || v.inside || v.work < 0 || v.lastGoal != v.work) continue;
@@ -723,30 +723,30 @@ D2 Game::debugGuardOnDutyPost() const {
     return {0.0, 0.0};
 }
 
-D2 Game::debugVillagerPos(int i) const {
+D2 Simulation::debugVillagerPos(int i) const {
     if (i < 0 || i >= static_cast<int>(villagers_.size())) return {0.0, 0.0};
     return villagers_[static_cast<size_t>(i)].pos;
 }
 
-float Game::debugAverageLoyalty() const {
+float Simulation::debugAverageLoyalty() const {
     if (villagers_.empty()) return 0.0f;
     float sum = 0.0f;
     for (const Villager& v : villagers_) sum += v.loyalty;
     return sum / static_cast<float>(villagers_.size());
 }
 
-void Game::debugSetLoyalty(float val) {
+void Simulation::debugSetLoyalty(float val) {
     for (Villager& v : villagers_) v.loyalty = clampf(val, -1.0f, 1.0f);
 }
 
-float Game::debugMerchantOpinion() const {
+float Simulation::debugMerchantOpinion() const {
     for (const Villager& v : villagers_) {
         if (v.merchant) return v.playerOpinion;
     }
     return 0.0f;
 }
 
-void Game::debugSetMerchantOpinion(float val) {
+void Simulation::debugSetMerchantOpinion(float val) {
     for (Villager& v : villagers_) {
         if (v.merchant) {
             v.playerOpinion = clampf(val, -1.0f, 1.0f);
@@ -755,23 +755,23 @@ void Game::debugSetMerchantOpinion(float val) {
     }
 }
 
-float Game::debugMaxBond() const {
+float Simulation::debugMaxBond() const {
     float m = 0.0f;
     for (float b : bonds_) m = std::max(m, b);
     return m;
 }
 
-int Game::debugGranaryGrain() const {
+int Simulation::debugGranaryGrain() const {
     return granaryIdx_ >= 0 ? villageBuildings_[static_cast<size_t>(granaryIdx_)].stock : 0;
 }
 
-void Game::debugSetGranaryGrain(int n) {
+void Simulation::debugSetGranaryGrain(int n) {
     if (granaryIdx_ >= 0) {
         villageBuildings_[static_cast<size_t>(granaryIdx_)].stock = std::clamp(n, 0, GRANARY_CAP);
     }
 }
 
-int Game::debugHungryVillagers() const {
+int Simulation::debugHungryVillagers() const {
     int n = 0;
     for (const Villager& v : villagers_) {
         if (v.hungry) ++n;
@@ -779,27 +779,27 @@ int Game::debugHungryVillagers() const {
     return n;
 }
 
-int Game::debugWellStones() const {
+int Simulation::debugWellStones() const {
     return wellIdx_ >= 0 ? villageBuildings_[static_cast<size_t>(wellIdx_)].stock : 0;
 }
 
-int Game::debugTreasuryStones() const {
+int Simulation::debugTreasuryStones() const {
     return treasuryIdx_ >= 0 ? villageBuildings_[static_cast<size_t>(treasuryIdx_)].stock : 0;
 }
 
-void Game::debugSetWellStones(int n) {
+void Simulation::debugSetWellStones(int n) {
     if (wellIdx_ >= 0) {
         villageBuildings_[static_cast<size_t>(wellIdx_)].stock = std::clamp(n, 0, WELL_STONE_CAP);
     }
 }
 
-void Game::debugSetTreasuryStones(int n) {
+void Simulation::debugSetTreasuryStones(int n) {
     if (treasuryIdx_ >= 0) {
         villageBuildings_[static_cast<size_t>(treasuryIdx_)].stock = std::clamp(n, 0, TREASURY_STONE_CAP);
     }
 }
 
-int Game::debugGuardsOnDuty() const {
+int Simulation::debugGuardsOnDuty() const {
     int n = 0;
     for (const Villager& v : villagers_) {
         if (v.role == static_cast<uint8_t>(VillagerRole::Guard) && v.work >= 0 && v.lastGoal == v.work) {

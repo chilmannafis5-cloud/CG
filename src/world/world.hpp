@@ -17,8 +17,6 @@
 #include <unordered_map>
 #include <vector>
 
-#include "core/batch.hpp"
-#include "core/camera.hpp"
 #include "core/math.hpp"
 #include "core/theme.hpp"
 
@@ -26,7 +24,7 @@ namespace re {
 
 constexpr int CHUNK_SIZE = 16;
 constexpr int CHUNK_TILES = CHUNK_SIZE * CHUNK_SIZE;
-constexpr int CHUNK_RADIUS = 4;  // 9x9 chunks around the camera
+constexpr int CHUNK_RADIUS = 4;  // 9x9 chunks around the streaming anchor
 
 constexpr double SPAWN_X = -0.6;
 constexpr double SPAWN_Z = 2.6;
@@ -141,13 +139,19 @@ public:
     explicit World(uint32_t seed = 20261222U);
 
     void reset(uint32_t seed);
-    // Runtime gate state: applies to every gate prop currently in the bubble.
+    // Canonical gate state: stored on World so collision never depends on chunk
+    // residency; also synced onto loaded gate props for presentation.
     void setGatesClosed(bool closed);
-    // Loads chunks entering the camera bubble (and emits spawn requests for
+    bool gatesClosed() const { return gatesClosed_; }
+    // Loads chunks entering the anchor bubble (and emits spawn requests for
     // them), then evicts chunks that fell outside. `time` is world time in
-    // seconds and drives the Manim-style assemble-in animation.
-    void update(double camX, double camZ, double time);
+    // seconds and drives the assemble-in age.
+    void update(double anchorX, double anchorZ, double time);
     std::vector<SpawnRequest> takeSpawns();
+
+    // Pure deterministic prop generation for a single chunk (authored + wild),
+    // with no spawn side-effects and no chunk residency dependency.
+    const std::vector<Prop>& propsForChunk(int cx, int cz) const;
 
     uint32_t seed() const { return seed_; }
     const std::unordered_map<uint64_t, Chunk>& chunks() const { return chunks_; }
@@ -179,10 +183,13 @@ public:
 private:
     void loadChunk(int cx, int cz, double time);
     void emitVillageSpawns(int cx, int cz);
-    void generateWildContent(Chunk& chunk);
+    void generateWildProps(int cx, int cz, std::vector<Prop>& props) const;
+    void emitWildSpawns(int cx, int cz, const std::vector<Prop>& props);
 
     uint32_t seed_ = 20261222U;
+    bool gatesClosed_ = false;
     std::unordered_map<uint64_t, Chunk> chunks_;
+    mutable std::unordered_map<uint64_t, std::vector<Prop>> propCache_;
     std::vector<SpawnRequest> pendingSpawns_;
 };
 
@@ -192,12 +199,7 @@ const std::vector<Prop>& villageProps();
 
 // --- Shared collision (world + navigation + gameplay use the same truth) ----
 bool propBlocks(const Prop& p, double x, double z, double extra);
+bool propBlocks(const Prop& p, double x, double z, double extra, bool gateClosed);
 bool blockedCircle(const World& world, double x, double z, double extra);
-
-// --- Rendering entry points (world_render.cpp) ------------------------------
-void drawWorldGround(Painter& p, const World& world, const IsoCamera& cam, double time);
-void drawWorldProp(Painter& p, const IsoCamera& cam, const Prop& prop, float age, double time,
-                   float altarCharge = 0.0f);
-float propVisualRadius(const Prop& prop);
 
 }  // namespace re

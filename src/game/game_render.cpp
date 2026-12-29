@@ -1282,7 +1282,7 @@ void Game::renderWorld() {
     p.begin();
 
     // 1. terrain, village paths, water -------------------------------------
-    drawWorldGround(p, world_, cam_, worldTime_);
+    drawWorldGround(p, renderWorld_, cam_, worldTime_);
 
     // 2. ground-level effects ------------------------------------------------
     for (const RingFx& r : rings_) {
@@ -1333,7 +1333,7 @@ void Game::renderWorld() {
     const float minZ = static_cast<float>(cam_.z) - cam_.visibleHalfExtent() - 8.0f;
     const float maxZ = static_cast<float>(cam_.z) + cam_.visibleHalfExtent() + 8.0f;
 
-    for (const auto& entry : world_.chunks()) {
+    for (const auto& entry : renderWorld_.chunks()) {
         const Chunk& chunk = entry.second;
         const float age = static_cast<float>(worldTime_ - chunk.loadTime);
         for (const Prop& prop : chunk.props) {

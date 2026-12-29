@@ -134,6 +134,19 @@ struct IsoCamera {
         return {x + d.x, z + d.z};
     }
 
+    // Shake-free inverse projection for simulation input adapters: camera shake
+    // is presentation-only and must never perturb aim or move orders.
+    D2 groundAtStable(V2 screen, double wy = 0.0) const {
+        const float s = pxPerUnit();
+        const float dx = screen.x - viewW * 0.5f;
+        const float dy = screen.y - viewH * 0.5f + (static_cast<float>(wy) - focusY) * s;
+        const float a = dx / (ISO_X * s);  // vx - vz
+        const float b = dy / (ISO_Y * s);  // vx + vz
+        const D2 v{(a + b) * 0.5f, (b - a) * 0.5f};
+        const D2 d = fromView(v.x, v.z);
+        return {x + d.x, z + d.z};
+    }
+
     // Half-size (in world units) of the world-axis-aligned square that covers
     // the viewport. Without rotation the visible region is a diamond with axis
     // vertices; rotating it can stretch its AABB by up to sqrt(2).

@@ -315,8 +315,8 @@ const VillageStone kVillageStones[] = {
     {4, 17.6, -9.6},
 };
 
-bool nearAnyProp(const Chunk& chunk, double x, double z, double radius) {
-    for (const Prop& p : chunk.props) {
+bool nearAnyProp(const std::vector<Prop>& props, double x, double z, double radius) {
+    for (const Prop& p : props) {
         const double dx = p.x - x;
         const double dz = p.z - z;
         if (dx * dx + dz * dz < radius * radius) return true;
@@ -330,11 +330,14 @@ World::World(uint32_t seed) { reset(seed); }
 
 void World::reset(uint32_t seed) {
     seed_ = seed == 0 ? 20261222U : seed;
+    gatesClosed_ = false;
     chunks_.clear();
+    propCache_.clear();
     pendingSpawns_.clear();
 }
 
 void World::setGatesClosed(bool closed) {
+    gatesClosed_ = closed;
     for (auto& entry : chunks_) {
         for (Prop& p : entry.second.props) {
             if (p.kind == PropKind::Gate) p.closed = closed;
@@ -449,8 +452,8 @@ bool World::isWalkable(double x, double z) const {
     return elevationAt(x, z) >= 0.435f;
 }
 
-void World::update(double camX, double camZ, double time) {
-    const ChunkCoord center = chunkOf(camX, camZ);
+void World::update(double anchorX, double anchorZ, double time) {
+    const ChunkCoord center = chunkOf(anchorX, anchorZ);
     for (int dz = -CHUNK_RADIUS; dz <= CHUNK_RADIUS; ++dz) {
         for (int dx = -CHUNK_RADIUS; dx <= CHUNK_RADIUS; ++dx) {
             const int cx = center.cx + dx;
@@ -461,7 +464,7 @@ void World::update(double camX, double camZ, double time) {
             }
         }
     }
-    // One chunk of hysteresis keeps panning along a boundary from thrashing.
+    // One chunk of hysteresis keeps movement along a boundary from thrashing.
     for (auto it = chunks_.begin(); it != chunks_.end();) {
         const int dx = std::abs(it->second.cx - center.cx);
         const int dz = std::abs(it->second.cz - center.cz);
@@ -479,6 +482,21 @@ std::vector<SpawnRequest> World::takeSpawns() {
     return out;
 }
 
+const std::vector<Prop>& World::propsForChunk(int cx, int cz) const {
+    const uint64_t key = chunkKey(cx, cz);
+    auto it = propCache_.find(key);
+    if (it != propCache_.end()) return it->second;
+
+    std::vector<Prop> props;
+    for (const Prop& p : villageProps()) {
+        const ChunkCoord pc = chunkOf(p.x, p.z);
+        if (pc.cx == cx && pc.cz == cz) props.push_back(p);
+    }
+    generateWildProps(cx, cz, props);
+    for (Prop& p : props) p.baseY = groundHeight(p.x, p.z);
+    return propCache_.emplace(key, std::move(props)).first->second;
+}
+
 void World::loadChunk(int cx, int cz, double time) {
     Chunk chunk;
     chunk.cx = cx;
@@ -493,17 +511,12 @@ void World::loadChunk(int cx, int cz, double time) {
         }
     }
 
-    // Authored village props that fall inside this chunk.
-    for (const Prop& p : villageProps()) {
-        const ChunkCoord pc = chunkOf(p.x, p.z);
-        if (pc.cx == cx && pc.cz == cz) chunk.props.push_back(p);
+    chunk.props = propsForChunk(cx, cz);
+    for (Prop& p : chunk.props) {
+        if (p.kind == PropKind::Gate) p.closed = gatesClosed_;
     }
-
-    generateWildContent(chunk);
-    // Every prop records the ground height it stands on, so it renders (and
-    // later collides) on the right terrace.
-    for (Prop& p : chunk.props) p.baseY = groundHeight(p.x, p.z);
     emitVillageSpawns(cx, cz);
+    emitWildSpawns(cx, cz, chunk.props);
 
     chunks_.emplace(chunkKey(cx, cz), std::move(chunk));
 }
@@ -522,19 +535,12 @@ void World::emitVillageSpawns(int cx, int cz) {
     }
 }
 
-void World::generateWildContent(Chunk& chunk) {
-    const int cx = chunk.cx;
-    const int cz = chunk.cz;
+void World::generateWildProps(int cx, int cz, std::vector<Prop>& props) const {
     const double originX = static_cast<double>(cx * CHUNK_SIZE);
     const double originZ = static_cast<double>(cz * CHUNK_SIZE);
 
-    // Per-system PRNG streams: each stochastic subsystem draws from its own
-    // seed derived from (worldSeed, systemId, chunkKey). Draws are independent
-    // of execution order and never need saved PRNG state.
     const uint64_t ck = chunkKey(cx, cz);
     Xoshiro256pp propRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysProps, ck));
-    Xoshiro256pp enemyRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysEnemy, ck));
-    Xoshiro256pp pickupRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysPickup, ck));
     const float centerX = static_cast<float>((cx + 0.5) * CHUNK_SIZE);
     const float centerZ = static_cast<float>((cz + 0.5) * CHUNK_SIZE);
     const float centerDist = std::sqrt(centerX * centerX + centerZ * centerZ);
@@ -551,7 +557,7 @@ void World::generateWildContent(Chunk& chunk) {
             Prop ruin = makeBuilding(PropKind::Ruin, rx, rz, 4.4f, 3.4f, 1.35f, 1.15f, 4,
                                      static_cast<uint32_t>(propRng.next()));
             ruin.yaw = (propRng.next() & 1U) ? 0.0f : (PI * 0.5f);
-            chunk.props.push_back(ruin);
+            props.push_back(ruin);
         }
     }
 
@@ -567,14 +573,14 @@ void World::generateWildContent(Chunk& chunk) {
         const float e = elevationAt(x, z);
         if (e < 0.455f) continue;
         if (accept > 0.10f + forest * 0.52f) continue;
-        if (nearAnyProp(chunk, x, z, 1.15)) continue;
+        if (nearAnyProp(props, x, z, 1.15)) continue;
 
         const float moisture = moistureAt(x, z);
         PropKind kind = PropKind::Broadleaf;
         if (e > 0.78f && roll < 0.55f) {
             Prop p = makeProp(PropKind::Rock, x, z, static_cast<uint32_t>(propRng.next()));
             p.size = 0.55f + propRng.unit() * 0.55f;
-            chunk.props.push_back(p);
+            props.push_back(p);
             continue;
         } else if (forest > 0.53f && moisture > 0.50f && roll < 0.34f) {
             kind = PropKind::Bamboo;
@@ -584,7 +590,7 @@ void World::generateWildContent(Chunk& chunk) {
         Prop p = makeProp(kind, x, z, static_cast<uint32_t>(propRng.next()));
         p.size = (kind == PropKind::Bamboo) ? (0.86f + propRng.unit() * 0.34f)
                                             : (0.86f + propRng.unit() * 0.56f);
-        chunk.props.push_back(p);
+        props.push_back(p);
     }
 
     // Scattered boulders (SysProps).
@@ -595,13 +601,25 @@ void World::generateWildContent(Chunk& chunk) {
         if (insideVillage(x, z, 25.5)) continue;
         if (elevationAt(x, z) < 0.46f) continue;
         if (roll > 0.24f) continue;
-        if (nearAnyProp(chunk, x, z, 1.4)) continue;
+        if (nearAnyProp(props, x, z, 1.4)) continue;
         Prop p = makeProp(PropKind::Rock, x, z, static_cast<uint32_t>(propRng.next()));
         p.size = 0.48f + propRng.unit() * 0.62f;
-        chunk.props.push_back(p);
+        props.push_back(p);
     }
+}
 
-    // Pocket helper: find a clear land spot inside the chunk (SysProps).
+void World::emitWildSpawns(int cx, int cz, const std::vector<Prop>& props) {
+    const double originX = static_cast<double>(cx * CHUNK_SIZE);
+    const double originZ = static_cast<double>(cz * CHUNK_SIZE);
+    const uint64_t ck = chunkKey(cx, cz);
+    Xoshiro256pp enemyRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysEnemy, ck));
+    Xoshiro256pp pickupRng = Xoshiro256pp::fromSeed(deriveSeed(seed_, SysPickup, ck));
+
+    auto insideVillage = [](double x, double z, double radius) {
+        return x * x + z * z < radius * radius;
+    };
+
+    // Pocket helper: find a clear land spot inside the chunk.
     auto findSpot = [&](double minDistFromOrigin, double propClearance, double& outX,
                         double& outZ, Xoshiro256pp& rng) -> bool {
         for (int attempt = 0; attempt < 18; ++attempt) {
@@ -611,7 +629,7 @@ void World::generateWildContent(Chunk& chunk) {
                 originZ + 1.6 + static_cast<double>(rng.unit()) * (CHUNK_SIZE - 3.2);
             if (insideVillage(x, z, minDistFromOrigin)) continue;
             if (elevationAt(x, z) < 0.455f) continue;
-            if (nearAnyProp(chunk, x, z, propClearance)) continue;
+            if (nearAnyProp(props, x, z, propClearance)) continue;
             outX = x;
             outZ = z;
             return true;
@@ -620,8 +638,6 @@ void World::generateWildContent(Chunk& chunk) {
     };
 
     // Wild enemies (hounds and rogue cultivators) — SysEnemy stream.
-    // Village-adjacent chunks stay calm because the spot finder rejects anything
-    // within the village radius.
     const float enemyRoll = enemyRng.unit();
     const int enemyCount = enemyRoll < 0.16f ? 2 : (enemyRoll < 0.60f ? 1 : 0);
     for (int i = 0; i < enemyCount; ++i) {
@@ -654,7 +670,7 @@ void World::generateWildContent(Chunk& chunk) {
 // Shared collision: terrain + every prop in the surrounding chunks. Used by
 // gameplay movement and by the village navigation grid, so both always agree.
 // ---------------------------------------------------------------------------
-bool propBlocks(const Prop& p, double x, double z, double extra) {
+bool propBlocks(const Prop& p, double x, double z, double extra, bool gateClosed) {
     const double dx = x - p.x;
     const double dz = z - p.z;
     switch (p.kind) {
@@ -674,7 +690,7 @@ bool propBlocks(const Prop& p, double x, double z, double extra) {
         case PropKind::Altar:
             return dx * dx + dz * dz < (2.2 + extra) * (2.2 + extra);
         case PropKind::Gate: {
-            if (!p.closed) return false;  // open passage: gates are the weak points
+            if (!gateClosed) return false;  // open passage: gates are the weak points
             const double c = std::cos(static_cast<double>(p.yaw));
             const double s = std::sin(static_cast<double>(p.yaw));
             const double lx = dx * c + dz * s;
@@ -700,6 +716,10 @@ bool propBlocks(const Prop& p, double x, double z, double extra) {
     return dx * dx + dz * dz < rr * rr;
 }
 
+bool propBlocks(const Prop& p, double x, double z, double extra) {
+    return propBlocks(p, x, z, extra, p.closed);
+}
+
 bool blockedCircle(const World& world, double x, double z, double extra) {
     if (!world.isWalkable(x, z)) return true;
 
@@ -723,17 +743,42 @@ bool blockedCircle(const World& world, double x, double z, double extra) {
             return true;
         }
     }
+
+    const bool gatesClosed = world.gatesClosed();
+
+    // Layer 1: static authored settlement props + canonical gate state.
+    // Always authoritative regardless of chunk residency.
+    for (const Prop& p : villageProps()) {
+        const double rx = p.x - x;
+        const double rz = p.z - z;
+        if (rx * rx + rz * rz > 64.0) continue;
+        if (propBlocks(p, x, z, extra, gatesClosed)) return true;
+    }
+
+    // Layer 2: chunk props (loaded chunks when resident; pure generation when
+    // unloaded) so collision never depends on which chunks happen to be loaded.
     const ChunkCoord cc = World::chunkOf(x, z);
     const auto& chunks = world.chunks();
     for (int dz = -1; dz <= 1; ++dz) {
         for (int dx = -1; dx <= 1; ++dx) {
-            auto it = chunks.find(World::chunkKey(cc.cx + dx, cc.cz + dz));
-            if (it == chunks.end()) continue;
-            for (const Prop& p : it->second.props) {
-                const double rx = p.x - x;
-                const double rz = p.z - z;
-                if (rx * rx + rz * rz > 64.0) continue;
-                if (propBlocks(p, x, z, extra)) return true;
+            const int ncx = cc.cx + dx;
+            const int ncz = cc.cz + dz;
+            auto it = chunks.find(World::chunkKey(ncx, ncz));
+            if (it != chunks.end()) {
+                for (const Prop& p : it->second.props) {
+                    const double rx = p.x - x;
+                    const double rz = p.z - z;
+                    if (rx * rx + rz * rz > 64.0) continue;
+                    if (propBlocks(p, x, z, extra, gatesClosed)) return true;
+                }
+            } else {
+                const std::vector<Prop>& props = world.propsForChunk(ncx, ncz);
+                for (const Prop& p : props) {
+                    const double rx = p.x - x;
+                    const double rz = p.z - z;
+                    if (rx * rx + rz * rz > 64.0) continue;
+                    if (propBlocks(p, x, z, extra, gatesClosed)) return true;
+                }
             }
         }
     }

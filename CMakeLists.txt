@@ -20,8 +20,9 @@ set(REVEREND_SOURCES
     src/core/audio.cpp
     src/world/world.cpp
     src/world/world_render.cpp
+    src/sim/simulation.cpp
+    src/sim/sim_village.cpp
     src/game/game.cpp
-    src/game/game_village.cpp
     src/game/game_render.cpp
     src/game/game_ui.cpp
     src/verify/harness.cpp
