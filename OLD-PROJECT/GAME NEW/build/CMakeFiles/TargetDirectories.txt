@@ -1,7 +1,0 @@
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine.dir
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/enggine_tools.dir
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_game.dir
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/wuxia_traversal.dir
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/character_lab.dir
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/edit_cache.dir
-C:/Users/HP/Desktop/GAME NEW/build/CMakeFiles/rebuild_cache.dir

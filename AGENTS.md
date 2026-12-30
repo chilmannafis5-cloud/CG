@@ -16,7 +16,7 @@
 ## Staging Safety
 
 - Stage only explicit file paths. Never run `git add -A` or `git add .`.
-- Never stage generated `build/` outputs or anything under `OLD-PROJECT/`.
+- Never stage generated `build/` outputs (and keep `OLD-PROJECT/` deleted/ignored per `v0.4.2-archive-old-project` cleanup).
 - Run `git diff --cached --check` before committing.
 
 ## Engineering Discipline & Honesty Gate (Mandatory)

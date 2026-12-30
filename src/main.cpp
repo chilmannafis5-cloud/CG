@@ -2,7 +2,6 @@
 //
 // Primary launch:
 //   reverend_engine                             interactive True 3D Witness TPP game
-//   reverend_engine --witness-slice             interactive Dusk Proof Slice
 //
 // Verification modes:
 //   reverend_engine --smoke                     headless simulation + 3D render smoke test
@@ -29,7 +28,6 @@ void printUsage() {
     std::printf("  reverend_engine --soak [days]               headless multi-day soak, 1-60 (default 15)\n");
     std::printf("  reverend_engine --probe-camera-independence headless Phase 2 Probe 9\n");
     std::printf("  reverend_engine --test-proof-slice          headless Phase 2.1 slice self-test\n");
-    std::printf("  reverend_engine --witness-slice             interactive Candidate A Dusk Proof Slice\n");
     std::printf("  reverend_engine --probe-witness             windowed Phase 2.2 Probes 1-8 & 10 (vsync off)\n");
 }
 
@@ -41,7 +39,6 @@ int main(int argc, char** argv) {
     bool soak = false;
     bool probeCamInd = false;
     bool proofSliceTest = false;
-    bool witnessSlice = false;
     bool probeWitness = false;
     int soakDays = 15;
     std::string captureDir;
@@ -84,8 +81,6 @@ int main(int argc, char** argv) {
             probeCamInd = true;
         } else if (arg == "--test-proof-slice") {
             proofSliceTest = true;
-        } else if (arg == "--witness-slice") {
-            witnessSlice = true;
         } else if (arg == "--probe-witness") {
             probeWitness = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -105,7 +100,7 @@ int main(int argc, char** argv) {
     if (!probeWitness) flags |= FLAG_VSYNC_HINT | FLAG_WINDOW_HIGHDPI;
     if (smoke || soak || probeCamInd || proofSliceTest) flags |= FLAG_WINDOW_HIDDEN;
     SetConfigFlags(flags);
-    InitWindow(1280, 720, witnessSlice ? "Witness Slice - 3D" : "Reverend Engine");
+    InitWindow(1280, 720, "Reverend Engine");
     if (!IsWindowReady()) {
         std::printf("error: could not create a window / OpenGL context\n");
         return 1;
@@ -127,12 +122,10 @@ int main(int argc, char** argv) {
         exitCode = runProbeCameraIndependence();
     } else if (proofSliceTest) {
         exitCode = runProofSliceTest();
-    } else if (witnessSlice) {
-        exitCode = re::witness::runWitnessInteractive(true);
     } else if (probeWitness) {
         exitCode = runProbeWitness();
     } else {
-        exitCode = re::witness::runWitnessInteractive(false);
+        exitCode = re::witness::runWitnessInteractive();
     }
     CloseWindow();
     return exitCode;

@@ -23,25 +23,7 @@ void setupCompoundRun(Simulation& sim, WitnessCamera& cam, int sw, int sh,
     cam.setWorld(&sim.debugWorld());
     cam.setViewport(std::max(1, sw), std::max(1, sh));
     cam.setGatesClosed(sim.debugGatesClosed());
-    cam.reset({static_cast<float>(pl.pos.x), gy, static_cast<float>(pl.pos.z)}, 20.0f);
-}
-
-void setupWitnessSlice(Simulation& sim, WitnessCamera& cam, int sw, int sh,
-                       const CharacterIdentity& id) {
-    sim.beginRunWithCharacter(id);
-    // Place the slice at Dusk with lower-terrace villagers walking into ProofHall,
-    // player just inside the South Gate facing ProofHall, and 1 hound outside the gate.
-    sim.debugClearEnemies();
-    sim.debugSetClock(17.5f);
-    sim.debugFastForwardVillage(90.0f);
-    sim.debugTeleportPlayer(0.0, 108.0);
-    sim.debugSpawnEnemyAt(0.0, 118.0, 1);
-
-    const Player& pl0 = sim.debugPlayer();
-    cam.setWorld(&sim.debugWorld());
-    cam.setViewport(std::max(1, sw), std::max(1, sh));
-    cam.setGatesClosed(sim.debugGatesClosed());
-    cam.reset({static_cast<float>(pl0.pos.x), kTerraceY, static_cast<float>(pl0.pos.z)}, 38.0f);
+    cam.reset({static_cast<float>(pl.pos.x), gy, static_cast<float>(pl.pos.z)}, 30.0f);
 }
 
 void drawCenteredOverlay(const WitnessScene& scene, int sw, int sh,
@@ -96,7 +78,7 @@ void drawHelpOverlay(const WitnessScene& scene, int sw, int sh) {
 
 }  // namespace
 
-int runWitnessInteractive(bool startAtProofSlice) {
+int runWitnessInteractive() {
     Simulation sim;
     WitnessScene scene;
     if (!scene.init()) return 1;
@@ -110,26 +92,21 @@ int runWitnessInteractive(bool startAtProofSlice) {
     WitnessCamera cam;
     const int initW = std::max(1, GetScreenWidth());
     const int initH = std::max(1, GetScreenHeight());
-    if (startAtProofSlice) {
-        setupWitnessSlice(sim, cam, initW, initH, activeChar);
-    } else {
-        sim.resetTitle();
-        cam.setWorld(&sim.debugWorld());
-        cam.setViewport(initW, initH);
-        cam.setGatesClosed(sim.debugGatesClosed());
-        cam.reset({static_cast<float>(SPAWN_X), sim.debugGroundHeight(SPAWN_X, SPAWN_Z),
-                   static_cast<float>(SPAWN_Z)},
-                  20.0f);
-    }
+    sim.resetTitle();
+    cam.setWorld(&sim.debugWorld());
+    cam.setViewport(initW, initH);
+    cam.setGatesClosed(sim.debugGatesClosed());
+    cam.reset({static_cast<float>(SPAWN_X), sim.debugGroundHeight(SPAWN_X, SPAWN_Z),
+               static_cast<float>(SPAWN_Z)},
+              30.0f);
 
     auto restart = [&]() {
         const int sw = std::max(1, GetScreenWidth());
         const int sh = std::max(1, GetScreenHeight());
-        if (startAtProofSlice) setupWitnessSlice(sim, cam, sw, sh, activeChar);
-        else setupCompoundRun(sim, cam, sw, sh, activeChar);
+        setupCompoundRun(sim, cam, sw, sh, activeChar);
     };
 
-    bool showTelemetry = startAtProofSlice;
+    bool showTelemetry = false;
     bool showHelp = false;
     bool mouseLook = false;
     bool quit = false;

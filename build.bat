@@ -7,7 +7,6 @@ rem
 rem  Usage:
 rem    build.bat                  configure (if needed) + build
 rem    build.bat run              build, then launch True 3D Witness TPP
-rem    build.bat witness          build, then launch Dusk Proof Slice
 rem    build.bat smoke            build, then run smoke test
 rem    build.bat capture          build, then render 3D TPP screenshots
 rem    build.bat soak [N]         build, then run multi-day soak (default 15)
@@ -102,16 +101,6 @@ if "%~1"=="probe-camind" (
 if "%~1"=="test-proof-slice" (
     pushd "%ROOT%build"
     "%EXE%" --test-proof-slice
-    if errorlevel 1 (
-        popd
-        exit /b 1
-    )
-    popd
-    exit /b 0
-)
-if "%~1"=="witness" (
-    pushd "%ROOT%build"
-    "%EXE%" --witness-slice
     if errorlevel 1 (
         popd
         exit /b 1
