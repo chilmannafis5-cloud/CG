@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (**Phase 4.2 COMPLETE** — fixed giant tree-cylinder bug, added `DampEarth`/`DarkFoliage`/`BarkWood` materials, parametric pine/broadleaf/bamboo trees, closed roof gables & house facades, volumetric lantern cones, and V.1 dual ACES/Bloom/RetroCrisp Post-FX; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (**Phase 4.3 COMPLETE — `v0.4.3`** — archived & removed `OLD-PROJECT/` under `v0.4.2-archive-old-project`, unified single game launch, separated structured village layout registry `src/world/village_layout.hpp`, and upgraded cultivator rig to V.1 `ParametricCharacterRig` with 2-bone IK limbs, Jian sword poise, and 5x7 Verlet cloth robe via zero-alloc `DynamicGpuStream`; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -41,9 +41,8 @@ A C++17 + raylib 6.2 real-time dark-xianxia cultivation game engine using
 
 ```bat
 cmd /c build.bat               :: configure + build
-cmd /c build.bat run           :: launch True 3D Witness TPP (Title -> full 3-tier compound)
-cmd /c build.bat witness       :: launch the Dusk Proof Slice directly
-cmd /c build.bat smoke         :: deterministic sim + 3D Witness smoke test
+cmd /c build.bat run           :: launch unified True 3D Witness TPP ("Reverend Engine")
+cmd /c build.bat smoke         :: deterministic sim + 3D Witness + town layout smoke test
 cmd /c build.bat capture       :: 10 scripted 3D Witness TPP screenshots -> build\captures
 cmd /c build.bat probe-witness :: Candidate A 3D Witness probes (1-8 & 10)
 cmd /c build.bat probe-camind  :: Probe 9 camera independence (25,000 steps)
@@ -51,23 +50,33 @@ cmd /c build.bat soak [N]      :: 1-60 day soak (default 15)
 cmd /c build.bat clean         :: nuke build\ and rebuild
 ```
 
-Current verification status:
+Current verification status (**Phase 4.3 / `v0.4.3`**):
 
 | Check | Result |
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
-| Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`**, **`RAW_DRAWTEXT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **130 passed, 0 failed** (sim + Phase 3.8 LOS/doorway A*/indoor camera + identity/aptitude + dynamic NavGrid + Snapshot + forensics + DS2 + loadout/Rank + Lumberjack + Witness TPP) |
-| `build.bat capture` | **10 saved, 0 failed** (Phase 4.2 visually verified: zero giant tree tubes, parametric conifer/broadleaf/bamboo, closed gables, facades, soft lantern cones, ACES Post-FX) |
-| `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
-| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `578b0e5f0c824b9e`) |
-| `reverend_engine.exe --probe-witness` (Phase 4.2, Amendment A-2, `WATERFOX_PROCS=32`) | **11 passed, 0 failed** (`720p p50=6.86/p95=9.24 ms (108.2 FPS)/max=12.01 ms`, `1080p p50=10.69/p95=12.54 ms (79.7 FPS)/max=25.24 ms`, `P8 max=15.62 ms`, `P10 drift=-35.6%`; note prior run had 1 transient `7c` OS spike `149.90 ms`) |
-| `reverend_engine.exe --soak 3` (Phase 3.8, `WATERFOX_PROCS=28`) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xeaeb4e9294f9132f`**, 23 villagers, 56 buildings, `enemies 62`, `wounded 10`, **`143.2 s`**) |
+| Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** (incl. `village_layout.hpp`), **`RAW_DRAWTEXT_HITS=0`** |
+| `reverend_engine.exe --smoke` | **131 passed, 0 failed** (adds strict town layout validator keeping buildings/foliage/rocks clear of roads) |
+| `build.bat capture` | **10 saved, 0 failed** (all 10 visually verified: poised Jian sword `pitch=42°/yaw=26°`, 2-bone IK limbs, bronze hairpin, 5×7 Verlet robe, clean structured town) |
+| `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** (`14` dusk NPCs inside `ProofHall`) |
+| `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash **`5d7c896183968757`**) |
+| `reverend_engine.exe --probe-witness` (Phase 4.3, Amendment A-2, `WATERFOX_PROCS=32`) | **11 passed, 0 failed** (`720p p50=7.48/p95=8.62 ms (116.0 FPS)/max=11.97 ms`, `1080p p50=11.30/p95=14.61 ms (68.5 FPS)/max=22.81 ms`, `P8 max=12.44 ms`, `P10 rssGrowth=-9.18%, drift=-10.7%`; note first run at `WATERFOX_PROCS=33` had 1 transient `7b` OS spike `max=83.89 ms`) |
+| `reverend_engine.exe --soak 3` (Phase 4.3) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0x6dfdc928f7d90e75`**, 23 villagers, 56 buildings, `enemies 63` max, `wounded 14`, **`80.9 s`**) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
+### Semantic Version Tags
+
+| Tag | Scope |
+|---|---|
+| `baseline-98-13` | Verified baseline checkpoint (`smoke 98/0, capture 13/0`) |
+| `v0.2.0-witness-go` | Phase 2 formal Go: Candidate A True 3D Witness |
+| `v0.3.0-phase3-complete` | Phase 3 complete: causal sim, DS2 combat, forensics, aptitude, dynamic NavGrid |
+| `v0.4.2-archive-old-project` | Pre-cleanup archive preserving `OLD-PROJECT/` in git history |
+| `v0.4.3` | Unified single game launch, structured `village_layout.hpp`, V.1 2-bone IK + Verlet cultivator rig |
+
 Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`** — see
-`docs/evidence/PHASE2_EVIDENCE.md` §6–8. The legacy 2.5D isometric renderer is archived
-outside the active codebase at `OLD-PROJECT/legacy-2.5d-isometric/` (untracked).
+`docs/evidence/PHASE2_EVIDENCE.md` §6–8. `OLD-PROJECT/` was archived under tag
+`v0.4.2-archive-old-project` and removed from the working tree & index (ignored via `.gitignore`).
 `--soak 0` exits with code 2.
 
 ## 3. Controls
@@ -98,15 +107,16 @@ The codebase is separated by a compile-time enforced simulation/presentation bou
   (hierarchical articulated 3D player/villager/hound rigs), and `witness_mode.hpp/.cpp`
   (sole interactive entry point with Title/Pause/Help/Victory/Defeat overlays and
   procedural `SoundBank` audio).
-- **Retired legacy 2.5D isometric renderer:** archived out of `src/` into
-  `OLD-PROJECT/legacy-2.5d-isometric/` (zero dual-renderer debt, zero dead files in `src/`).
+- **Retired legacy 2.5D isometric renderer & `OLD-PROJECT/`:** archived in git history under
+  tag `v0.4.2-archive-old-project` and removed from the working tree (zero dual-renderer debt,
+  single unified `"Reverend Engine"` launch mode).
 
 ```
 src/main.cpp                window setup, CLI dispatch: default (3D TPP), --smoke,
                             --capture <dir>, --soak [days], --probe-camera-independence,
-                            --test-proof-slice, --witness-slice, --probe-witness, --help
+                            --test-proof-slice, --probe-witness, --help
 src/verify/harness.hpp/.cpp shared harness: SimScript, Checker, renderWitnessSmokeFrame, kStep
-src/verify/smoke.cpp        runSmoke: 130-check deterministic sim + Phase 3.8 LOS/doorway A*/indoor camera + identity/NavGrid/Snapshot + forensics + DS2 + loadout + Lumberjack + Witness smoke
+src/verify/smoke.cpp        runSmoke: 131-check deterministic sim + structured layout + Phase 3.8 LOS/doorway A*/indoor camera + identity/NavGrid/Snapshot + forensics + DS2 + loadout + Lumberjack + Witness smoke
 src/core/snapshot.hpp       deterministic binary SnapshotWriter/Reader with 64-bit checksum
 src/sim/cultivation.hpp     CharacterIdentity/Aptitude (A/B/C/D), classless LoadoutProfile & TierPerception
 src/sim/forensics.hpp       TraceLedger (Tamper scars), RumorNetwork & InvestigatorReport
@@ -121,12 +131,13 @@ src/witness/witness_camera.hpp/.cpp Candidate A True 3D Witness camera + 9-ray c
 src/witness/witness_materials.hpp/.cpp startup-baked procedural dark-xianxia PBR-lite textures
 src/witness/witness_mesh.hpp/.cpp   parametric curved Chinese eaves, lathe lanterns & North pagoda
 src/witness/witness_scene.hpp/.cpp  dual GLSL 330 Early-Z/cutout 3D compound renderer + rain/mist
-src/witness/witness_rig.hpp/.cpp    hierarchical articulated 3D character/villager/hound rigs
-src/witness/witness_mode.hpp/.cpp   sole interactive entry point (full TPP + --witness-slice)
+src/witness/witness_rig.hpp/.cpp    V.1 parametric cultivator rig (2-bone IK limbs, Jian sword, 5x7 Verlet robe) + villager/hound rigs
+src/witness/witness_mode.hpp/.cpp   sole unified interactive entry point ("Reverend Engine")
 src/core/math.hpp           V2/D2 vectors, clamp/lerp/easing, cubic Bézier helpers
 src/core/theme.hpp          palette `re::pal`
 src/core/audio.hpp/.cpp     procedural PCM synthesis + `Sfx` enum (owned by witness_mode)
 src/world/proof_slice.hpp   single source of truth for ProofHall & South Gate geometry
+src/world/village_layout.hpp structured town registries (roads, buildings, foliage, fixtures)
 src/world/world.hpp/.cpp    `World` - deterministic chunk streaming, terrain tiles, props,
                             canonical gate state, pure memoized `propsForChunk`, collision
 src/world/nav.hpp           `NavGrid` - walkability grid baked from the same collision truth

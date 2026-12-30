@@ -1,14 +1,20 @@
 #pragma once
-// Hierarchical articulated 3D rigs for Candidate A Witness presentation.
+// Parametric 3D character rigs for Candidate A Witness presentation.
 //
-// Inspired by local-basis Frame3D transform hierarchies and exponential pose
-// damping. Strictly read-only relative to re::Simulation: zero write-back into
-// simulation state, zero external model/texture assets, Intel UHD 620 friendly.
+// Player rig upgraded from V.1 ENGGINE-- (equation_anim.cpp + character_rig.cpp):
+//   * analytical 2-bone IK limbs lofted with parallel-transport rings
+//   * 2nd-order critically damped springs for lean, bank, twist, and bob
+//   * diamond-section tapered Jian sword held cleanly clear of legs & ground
+//   * 5x7 Verlet cloth robe/cape with capsule collision & ground clamp
+//
+// Strictly read-only relative to re::Simulation: zero write-back into simulation.
 
 #include <functional>
+#include <vector>
 
 #include "raylib.h"
 #include "sim/simulation.hpp"
+#include "witness/witness_mesh.hpp"
 
 namespace re::witness {
 
@@ -31,31 +37,54 @@ struct Frame3D {
 
 using RigBoxDrawFn = std::function<void(const Matrix& worldMat, Color tint, float cutoutAlpha)>;
 
+struct SecondOrderSpring {
+    float value = 0.0f;
+    float vel = 0.0f;
+    float freqHz = 4.5f;
+    float damping = 0.78f;
+
+    void reset(float v = 0.0f) {
+        value = v;
+        vel = 0.0f;
+    }
+    float step(float target, float dt);
+};
+
+struct VerletClothGrid {
+    int cols = 5;
+    int rows = 7;
+    float restDx = 0.12f;
+    float restDy = 0.16f;
+    float restDiag = 0.20f;
+    std::vector<Vector3> pos;
+    std::vector<Vector3> prevPos;
+    bool ready = false;
+
+    void init(int numCols, int numRows, float width, float height, Vector3 rootPos);
+    void resetAtPins(const std::vector<Vector3>& topRowPins, Vector3 hangDir);
+    void step(const std::vector<Vector3>& topRowPins, Vector3 capP0, Vector3 capP1,
+              float capRadius, float groundY, Vector3 windDir, float windStrength,
+              float timeSec, float dt);
+    void appendToMesh(MeshBuilder& mb, Color clothColor, Color hemTrimColor) const;
+
+private:
+    size_t idx(int c, int r) const { return static_cast<size_t>(r * cols + c); }
+    void solveConstraint(size_t a, size_t b, float restLen, float stiffness, bool pinA, bool pinB);
+};
+
 struct PlayerRigState {
     bool initialized = false;
-    float hipY = 0.90f;
-    float hipPitch = 0.0f;
-    float hipRoll = 0.0f;
-    float torsoPitch = 6.0f;
-    float torsoYaw = -6.0f;
-    float torsoRoll = 0.0f;
-    float headPitch = -4.0f;
-    float lThigh = -4.0f;
-    float lShin = 8.0f;
-    float rThigh = 4.0f;
-    float rShin = 8.0f;
-    float lArmPitch = -22.0f;
-    float lArmRoll = -14.0f;
-    float lForePitch = -56.0f;
-    float rArmPitch = -14.0f;
-    float rArmRoll = 20.0f;
-    float rForePitch = -48.0f;
-    float swordPitch = -32.0f;
-    float capePitch = 12.0f;
+    Vector3 prevRootPos{};
+    float stepPhase = 0.0f;
+    float timeSec = 0.0f;
+    SecondOrderSpring leanForward{0.0f, 0.0f, 4.4f, 0.78f};
+    SecondOrderSpring bankSide{0.0f, 0.0f, 4.0f, 0.74f};
+    SecondOrderSpring torsoTwist{0.0f, 0.0f, 5.4f, 0.72f};
+    SecondOrderSpring bodyBob{0.0f, 0.0f, 5.0f, 0.80f};
+    VerletClothGrid cape;
 
-    void update(const Player& pl, float dt, double worldTime);
-    void draw(const RigBoxDrawFn& drawBox, const Player& pl, float groundY,
-              float cutoutAlpha = 1.0f) const;
+    void update(const Player& pl, float groundY, float dt, double worldTime);
+    void buildPlayerMesh(MeshBuilder& mb, const Player& pl, float groundY) const;
 };
 
 void drawVillagerRig(const RigBoxDrawFn& drawBox, const Villager& v, float groundY,

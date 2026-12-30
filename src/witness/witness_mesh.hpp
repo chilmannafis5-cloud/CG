@@ -79,6 +79,22 @@ public:
                                   MeshBuilder& outStone, MeshBuilder& outTimber,
                                   MeshBuilder& outRoof);
 
+    // Appends a lofted tube through ordered cross-section rings (optional end caps).
+    void addLoftRings(const std::vector<std::vector<Vector3>>& rings, Color tint,
+                      bool closedRing = true, bool capEnds = true,
+                      float startAo = 0.72f, float endAo = 0.98f);
+
+    // Appends an oriented world-space box from explicit orthonormal basis axes.
+    void addOrientedBox(Vector3 center, Vector3 right, Vector3 up, Vector3 fwd,
+                        Vector3 halfSize, Color tint,
+                        float bottomAo = 0.72f, float topAo = 1.0f);
+
+    // Appends a single triangle with explicit normal and UV (for Jian tip / custom detail).
+    void addTri(Vector3 a, Vector3 b, Vector3 c, Vector3 normal, Color ca, Color cb, Color cc);
+
+    // Clears vertices & indices while keeping allocated capacity (zero-alloc per-frame reuse).
+    void clear() { mesh_.clear(); }
+
     const ParametricMesh& mesh() const { return mesh_; }
 
 private:

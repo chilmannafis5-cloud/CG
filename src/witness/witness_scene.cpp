@@ -484,6 +484,106 @@ void unloadSharedModel(Model& model) {
     model = Model{};
 }
 
+// Allocates a raylib dynamic mesh buffer once (VBO slots: 0=pos, 1=uv, 2=norm, 3=col, 6=idx).
+bool initDynamicStream(Mesh& mesh, int& outMaxVerts, int& outMaxTris,
+                       std::vector<float>& posS, std::vector<float>& uvS,
+                       std::vector<float>& normS, std::vector<unsigned char>& colS,
+                       std::vector<unsigned short>& idxS, int maxVerts, int maxTris) {
+    if (maxVerts <= 0 || maxTris <= 0 || maxVerts > 65535) return false;
+    mesh = Mesh{};
+    mesh.vertexCount = maxVerts;
+    mesh.triangleCount = maxTris;
+    const size_t vc = static_cast<size_t>(maxVerts);
+    const size_t ic = static_cast<size_t>(maxTris) * 3u;
+    mesh.vertices = static_cast<float*>(RL_CALLOC(vc * 3u, sizeof(float)));
+    mesh.texcoords = static_cast<float*>(RL_CALLOC(vc * 2u, sizeof(float)));
+    mesh.normals = static_cast<float*>(RL_CALLOC(vc * 3u, sizeof(float)));
+    mesh.colors = static_cast<unsigned char*>(RL_CALLOC(vc * 4u, sizeof(unsigned char)));
+    mesh.indices = static_cast<unsigned short*>(RL_CALLOC(ic, sizeof(unsigned short)));
+    if (!mesh.vertices || !mesh.texcoords || !mesh.normals || !mesh.colors || !mesh.indices) {
+        RL_FREE(mesh.vertices);
+        RL_FREE(mesh.texcoords);
+        RL_FREE(mesh.normals);
+        RL_FREE(mesh.colors);
+        RL_FREE(mesh.indices);
+        mesh = Mesh{};
+        return false;
+    }
+    UploadMesh(&mesh, true);
+    outMaxVerts = maxVerts;
+    outMaxTris = maxTris;
+    posS.reserve(vc * 3u);
+    uvS.reserve(vc * 2u);
+    normS.reserve(vc * 3u);
+    colS.reserve(vc * 4u);
+    idxS.reserve(ic);
+    return true;
+}
+
+bool uploadDynamicStream(Mesh& mesh, int maxVerts, int maxTris,
+                         std::vector<float>& posS, std::vector<float>& uvS,
+                         std::vector<float>& normS, std::vector<unsigned char>& colS,
+                         std::vector<unsigned short>& idxS, const ParametricMesh& pm) {
+    if (pm.empty()) return false;
+    const int vCount = static_cast<int>(pm.vertices.size());
+    const int tCount = static_cast<int>(pm.indices.size() / 3u);
+    if (vCount <= 0 || tCount <= 0) return false;
+    if (vCount > maxVerts || tCount > maxTris) {
+        static bool warned = false;
+        if (!warned) {
+            std::printf("[witness] WARNING: dynamic player mesh (%d verts, %d tris) exceeds stream (%d, %d)\n",
+                        vCount, tCount, maxVerts, maxTris);
+            warned = true;
+        }
+        return false;
+    }
+    const size_t vc = static_cast<size_t>(vCount);
+    const size_t ic = static_cast<size_t>(tCount) * 3u;
+    posS.resize(vc * 3u);
+    uvS.resize(vc * 2u);
+    normS.resize(vc * 3u);
+    colS.resize(vc * 4u);
+    idxS.resize(ic);
+    for (size_t i = 0; i < vc; ++i) {
+        const ParametricVertex& v = pm.vertices[i];
+        posS[i * 3 + 0] = v.pos.x;
+        posS[i * 3 + 1] = v.pos.y;
+        posS[i * 3 + 2] = v.pos.z;
+        uvS[i * 2 + 0] = v.uv.x;
+        uvS[i * 2 + 1] = v.uv.y;
+        normS[i * 3 + 0] = v.normal.x;
+        normS[i * 3 + 1] = v.normal.y;
+        normS[i * 3 + 2] = v.normal.z;
+        colS[i * 4 + 0] = v.color.r;
+        colS[i * 4 + 1] = v.color.g;
+        colS[i * 4 + 2] = v.color.b;
+        colS[i * 4 + 3] = v.color.a;
+    }
+    for (size_t i = 0; i < ic; ++i) {
+        const uint32_t id = pm.indices[i];
+        idxS[i] = static_cast<unsigned short>(id < vc ? id : 0u);
+    }
+    UpdateMeshBuffer(mesh, 0, posS.data(), static_cast<int>(vc * 3u * sizeof(float)), 0);
+    UpdateMeshBuffer(mesh, 1, uvS.data(), static_cast<int>(vc * 2u * sizeof(float)), 0);
+    UpdateMeshBuffer(mesh, 2, normS.data(), static_cast<int>(vc * 3u * sizeof(float)), 0);
+    UpdateMeshBuffer(mesh, 3, colS.data(), static_cast<int>(vc * 4u * sizeof(unsigned char)), 0);
+    UpdateMeshBuffer(mesh, 6, idxS.data(), static_cast<int>(ic * sizeof(unsigned short)), 0);
+    mesh.vertexCount = vCount;
+    mesh.triangleCount = tCount;
+    return true;
+}
+
+void shutdownDynamicStream(Mesh& mesh, int& maxVerts, int& maxTris, bool& ready) {
+    if (!ready) return;
+    mesh.vertexCount = maxVerts;
+    mesh.triangleCount = maxTris;
+    UnloadMesh(mesh);
+    mesh = Mesh{};
+    maxVerts = 0;
+    maxTris = 0;
+    ready = false;
+}
+
 }  // namespace
 
 WitnessScene::~WitnessScene() { shutdown(); }
@@ -706,6 +806,26 @@ bool WitnessScene::init() {
 
     cutoutQueue_.reserve(48);
 
+    // Zero-alloc dynamic GPU stream for the V.1 parametric cultivator rig.
+    playerStream_.ready = initDynamicStream(
+        playerStream_.mesh, playerStream_.maxVertices, playerStream_.maxTriangles,
+        playerStream_.posScratch, playerStream_.uvScratch, playerStream_.normScratch,
+        playerStream_.colScratch, playerStream_.idxScratch, 4096, 8192);
+    if (!playerStream_.ready) {
+        std::printf("[witness] ERROR: failed to initialize dynamic player mesh stream\n");
+        shutdown();
+        return false;
+    }
+    playerMat_ = LoadMaterialDefault();
+    playerMat_.shader = opaqueShader_.shader;
+    const WitnessMaterialSet& plainMs =
+        materials_[static_cast<size_t>(WitnessMaterialKind::Plain)];
+    playerMat_.maps[MATERIAL_MAP_DIFFUSE].texture = plainMs.albedo;
+    playerMat_.maps[MATERIAL_MAP_NORMAL].texture = plainMs.normal;
+    playerMat_.maps[MATERIAL_MAP_ROUGHNESS].texture = plainMs.roughness;
+    playerMat_.maps[MATERIAL_MAP_DIFFUSE].color = WHITE;
+    playerMatLoaded_ = true;
+
     // Load clean System UI typography (Segoe UI, fallback Spectral).
     auto tryLoadUiFont = [](const char* path, int pxSize, Font& out) -> bool {
         if (!FileExists(path)) return false;
@@ -749,6 +869,19 @@ void WitnessScene::shutdown() {
     unloadSharedModel(northPagodaStone_);
     unloadSharedModel(northPagodaTimber_);
     unloadSharedModel(northPagodaRoof_);
+
+    shutdownDynamicStream(playerStream_.mesh, playerStream_.maxVertices,
+                          playerStream_.maxTriangles, playerStream_.ready);
+    if (playerMatLoaded_) {
+        playerMat_.maps[MATERIAL_MAP_DIFFUSE].texture = Texture2D{};
+        playerMat_.maps[MATERIAL_MAP_NORMAL].texture = Texture2D{};
+        playerMat_.maps[MATERIAL_MAP_ROUGHNESS].texture = Texture2D{};
+        playerMat_.shader = Shader{};
+        UnloadMaterial(playerMat_);
+        playerMat_ = Material{};
+        playerMatLoaded_ = false;
+    }
+    playerMeshBuilder_.clear();
 
     if (sceneRT_.id != 0) {
         UnloadRenderTexture(sceneRT_);
@@ -1547,8 +1680,25 @@ void WitnessScene::drawEntities(const WitnessCamera& cam, const Simulation& sim,
 
     const Player& pl = sim.debugPlayer();
     const float playerGroundY = sim.debugGroundHeight(pl.pos.x, pl.pos.z);
-    playerRig_.update(pl, dt, worldTime);
-    playerRig_.draw(rigDraw, pl, playerGroundY, 1.0f);
+    playerRig_.update(pl, playerGroundY, dt, worldTime);
+    playerMeshBuilder_.clear();
+    playerRig_.buildPlayerMesh(playerMeshBuilder_, pl, playerGroundY);
+    if (playerStream_.ready && playerMatLoaded_ &&
+        uploadDynamicStream(playerStream_.mesh, playerStream_.maxVertices,
+                            playerStream_.maxTriangles, playerStream_.posScratch,
+                            playerStream_.uvScratch, playerStream_.normScratch,
+                            playerStream_.colScratch, playerStream_.idxScratch,
+                            playerMeshBuilder_.mesh())) {
+        const WitnessMaterialSet& plainMs =
+            materials_[static_cast<size_t>(WitnessMaterialKind::Plain)];
+        playerMat_.shader = opaqueShader_.shader;
+        playerMat_.maps[MATERIAL_MAP_DIFFUSE].texture = plainMs.albedo;
+        playerMat_.maps[MATERIAL_MAP_NORMAL].texture = plainMs.normal;
+        playerMat_.maps[MATERIAL_MAP_ROUGHNESS].texture = plainMs.roughness;
+        playerMat_.maps[MATERIAL_MAP_DIFFUSE].color = WHITE;
+        uploadSurfaceParams(opaqueShader_, 0.0f, 0.0f);
+        DrawMesh(playerStream_.mesh, playerMat_, MatrixIdentity());
+    }
 
     const Vector3 cp = cam.raylibCamera().position;
     const Vector3 pp{static_cast<float>(pl.pos.x), playerGroundY + 1.0f,

@@ -16,6 +16,7 @@
 #include "sim/simulation.hpp"
 #include "witness/witness_camera.hpp"
 #include "witness/witness_materials.hpp"
+#include "witness/witness_mesh.hpp"
 #include "witness/witness_rig.hpp"
 #include "world/world.hpp"
 
@@ -163,11 +164,27 @@ private:
     Model northPagodaTimber_{};
     Model northPagodaRoof_{};
 
+    struct DynamicGpuStream {
+        Mesh mesh{};
+        int maxVertices = 0;
+        int maxTriangles = 0;
+        bool ready = false;
+        std::vector<float> posScratch;
+        std::vector<float> uvScratch;
+        std::vector<float> normScratch;
+        std::vector<unsigned char> colScratch;
+        std::vector<unsigned short> idxScratch;
+    };
+
     Font uiFont_{};
     Font uiFontBold_{};
     bool uiFontLoaded_ = false;
     bool uiFontBoldLoaded_ = false;
     PlayerRigState playerRig_{};
+    DynamicGpuStream playerStream_{};
+    Material playerMat_{};
+    bool playerMatLoaded_ = false;
+    MeshBuilder playerMeshBuilder_{};
     double lastWorldTime_ = 0.0;
     float lastCutoutAlpha_ = -1.0f;
     float lastOpaqueUVScale_ = -1.0f;

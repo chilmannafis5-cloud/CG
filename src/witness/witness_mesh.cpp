@@ -452,6 +452,131 @@ void MeshBuilder::addVolumetricLightCone(float range, float halfAngleRad, Color 
     buildShell(0.55f, coreCol);
 }
 
+void MeshBuilder::addLoftRings(const std::vector<std::vector<Vector3>>& rings, Color tint,
+                               bool closedRing, bool capEnds,
+                               float startAo, float endAo) {
+    const int rCount = static_cast<int>(rings.size());
+    if (rCount < 2) return;
+    const int vPerRing = static_cast<int>(rings[0].size());
+    if (vPerRing < 3) return;
+    for (const auto& ring : rings) {
+        if (static_cast<int>(ring.size()) != vPerRing) return;
+    }
+
+    auto vSub = [](Vector3 a, Vector3 b) { return Vector3{a.x - b.x, a.y - b.y, a.z - b.z}; };
+    auto vAdd = [](Vector3 a, Vector3 b) { return Vector3{a.x + b.x, a.y + b.y, a.z + b.z}; };
+    auto vScale = [](Vector3 a, float s) { return Vector3{a.x * s, a.y * s, a.z * s}; };
+    auto vCross = [](Vector3 a, Vector3 b) {
+        return Vector3{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+    };
+    auto vDot = [](Vector3 a, Vector3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+
+    std::vector<uint32_t> grid(static_cast<size_t>(rCount * vPerRing), 0u);
+    std::vector<Vector3> centers(static_cast<size_t>(rCount), Vector3{});
+    for (int r = 0; r < rCount; ++r) {
+        const float vFrac = static_cast<float>(r) / static_cast<float>(rCount - 1);
+        const float ao = lerpf(startAo, endAo, vFrac);
+        Vector3 rc{};
+        for (const Vector3& p : rings[static_cast<size_t>(r)]) rc = vAdd(rc, p);
+        rc = vScale(rc, 1.0f / static_cast<float>(vPerRing));
+        centers[static_cast<size_t>(r)] = rc;
+
+        for (int i = 0; i < vPerRing; ++i) {
+            const Vector3 p = rings[static_cast<size_t>(r)][static_cast<size_t>(i)];
+            const Vector3 n = normVec(vSub(p, rc), {0.0f, 1.0f, 0.0f});
+            const float uFrac = static_cast<float>(i) / static_cast<float>(vPerRing);
+            grid[static_cast<size_t>(r * vPerRing + i)] = pushVertex(p, n, {uFrac, vFrac}, tint, ao);
+        }
+    }
+
+    // Verify quad winding points outward relative to radial normal.
+    const int segs = closedRing ? vPerRing : (vPerRing - 1);
+    const Vector3 p0 = rings[0][0];
+    const Vector3 p1 = rings[0][1];
+    const Vector3 p2 = rings[1][0];
+    const Vector3 faceN = vCross(vSub(p1, p0), vSub(p2, p0));
+    const Vector3 outDir = vSub(p0, centers[0]);
+    const bool flip = (vDot(faceN, outDir) < 0.0f);
+
+    for (int r = 0; r + 1 < rCount; ++r) {
+        for (int i = 0; i < segs; ++i) {
+            const int in = (i + 1) % vPerRing;
+            const uint32_t a = grid[static_cast<size_t>(r * vPerRing + i)];
+            const uint32_t b = grid[static_cast<size_t>(r * vPerRing + in)];
+            const uint32_t c = grid[static_cast<size_t>((r + 1) * vPerRing + in)];
+            const uint32_t d = grid[static_cast<size_t>((r + 1) * vPerRing + i)];
+            if (flip) pushQuad(a, d, c, b);
+            else pushQuad(a, b, c, d);
+        }
+    }
+
+    if (capEnds && closedRing) {
+        const Vector3 capBotN = normVec(vSub(centers.front(), centers[1]), {0.0f, 1.0f, 0.0f});
+        const uint32_t botIdx = pushVertex(centers.front(), capBotN, {0.5f, 0.5f}, tint, startAo);
+        for (int i = 0; i < vPerRing; ++i) {
+            const int in = (i + 1) % vPerRing;
+            if (flip) pushTri(botIdx, grid[static_cast<size_t>(i)], grid[static_cast<size_t>(in)]);
+            else pushTri(botIdx, grid[static_cast<size_t>(in)], grid[static_cast<size_t>(i)]);
+        }
+        const Vector3 capTopN = normVec(vSub(centers.back(), centers[static_cast<size_t>(rCount - 2)]),
+                                        {0.0f, -1.0f, 0.0f});
+        const uint32_t topIdx = pushVertex(centers.back(), capTopN, {0.5f, 0.5f}, tint, endAo);
+        const size_t topOff = static_cast<size_t>((rCount - 1) * vPerRing);
+        for (int i = 0; i < vPerRing; ++i) {
+            const int in = (i + 1) % vPerRing;
+            if (flip) pushTri(topIdx, grid[topOff + static_cast<size_t>(in)], grid[topOff + static_cast<size_t>(i)]);
+            else pushTri(topIdx, grid[topOff + static_cast<size_t>(i)], grid[topOff + static_cast<size_t>(in)]);
+        }
+    }
+}
+
+void MeshBuilder::addOrientedBox(Vector3 center, Vector3 right, Vector3 up, Vector3 fwd,
+                                 Vector3 halfSize, Color tint, float bottomAo, float topAo) {
+    auto vAdd = [](Vector3 a, Vector3 b) { return Vector3{a.x + b.x, a.y + b.y, a.z + b.z}; };
+    auto vSub = [](Vector3 a, Vector3 b) { return Vector3{a.x - b.x, a.y - b.y, a.z - b.z}; };
+    auto vNeg = [](Vector3 a) { return Vector3{-a.x, -a.y, -a.z}; };
+    auto vScale = [](Vector3 a, float s) { return Vector3{a.x * s, a.y * s, a.z * s}; };
+
+    const Vector3 hx = vScale(right, halfSize.x);
+    const Vector3 hy = vScale(up, halfSize.y);
+    const Vector3 hz = vScale(fwd, halfSize.z);
+
+    const Vector3 p000 = vSub(vSub(vSub(center, hx), hy), hz);
+    const Vector3 p100 = vSub(vSub(vAdd(center, hx), hy), hz);
+    const Vector3 p110 = vSub(vAdd(vAdd(center, hx), hy), hz);
+    const Vector3 p010 = vSub(vAdd(vSub(center, hx), hy), hz);
+    const Vector3 p001 = vAdd(vSub(vSub(center, hx), hy), hz);
+    const Vector3 p101 = vAdd(vSub(vAdd(center, hx), hy), hz);
+    const Vector3 p111 = vAdd(vAdd(vAdd(center, hx), hy), hz);
+    const Vector3 p011 = vAdd(vAdd(vSub(center, hx), hy), hz);
+
+    auto face = [&](Vector3 a, Vector3 b, Vector3 c, Vector3 d, Vector3 n,
+                    float aoA, float aoB, float aoC, float aoD) {
+        const uint32_t i0 = pushVertex(a, n, {0.0f, 0.0f}, tint, aoA);
+        const uint32_t i1 = pushVertex(b, n, {1.0f, 0.0f}, tint, aoB);
+        const uint32_t i2 = pushVertex(c, n, {1.0f, 1.0f}, tint, aoC);
+        const uint32_t i3 = pushVertex(d, n, {0.0f, 1.0f}, tint, aoD);
+        pushQuad(i0, i1, i2, i3);
+    };
+
+    // Outward CCW winding verified for right = cross(fwd, up):
+    //   right x up = -fwd, fwd x up = right, right x fwd = up.
+    face(p000, p100, p110, p010, vNeg(fwd),   bottomAo, bottomAo, topAo, topAo);  // back (-fwd)
+    face(p101, p001, p011, p111, fwd,         bottomAo, bottomAo, topAo, topAo);  // front (+fwd)
+    face(p100, p101, p111, p110, right,       bottomAo, bottomAo, topAo, topAo);  // right (+right)
+    face(p001, p000, p010, p011, vNeg(right), bottomAo, bottomAo, topAo, topAo);  // left (-right)
+    face(p010, p110, p111, p011, up,          topAo, topAo, topAo, topAo);        // top (+up)
+    face(p001, p101, p100, p000, vNeg(up),    bottomAo, bottomAo, bottomAo, bottomAo);  // bottom (-up)
+}
+
+void MeshBuilder::addTri(Vector3 a, Vector3 b, Vector3 c, Vector3 normal,
+                         Color ca, Color cb, Color cc) {
+    const uint32_t i0 = pushVertex(a, normal, {0.0f, 1.0f}, ca, 1.0f);
+    const uint32_t i1 = pushVertex(b, normal, {1.0f, 1.0f}, cb, 1.0f);
+    const uint32_t i2 = pushVertex(c, normal, {0.5f, 0.0f}, cc, 1.0f);
+    pushTri(i0, i1, i2);
+}
+
 void MeshBuilder::addPagodaLandmark(Vector3 baseCenter, float baseRadius, int tiers,
                                     float tierHeight, float taper, float eaveOverhang,
                                     MeshBuilder& outStone, MeshBuilder& outTimber,
