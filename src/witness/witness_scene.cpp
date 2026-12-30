@@ -9,6 +9,7 @@
 #include "rlgl.h"
 #include "witness/witness_mesh.hpp"
 #include "world/proof_slice.hpp"
+#include "world/village_layout.hpp"
 
 namespace re::witness {
 namespace {
@@ -1021,23 +1022,25 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
                       29.745f, 0.0f, 0.0f, WitnessMaterialKind::MossyStoneWall, 0.34f);
     }
 
-    // Grand avenue wet cobblestones (Lower terrace Proof Slice segment).
-    drawBox({-4.0f, y0 - 0.01f, 60.0f}, {4.0f, y0 + 0.035f, 134.0f}, cobbleTint, 1.0f,
-            WitnessMaterialKind::WetCobblestone, 0.44f);
-
-    // Central avenue wet cobblestones on Mid and Upper terraces.
-    if (tgt.z < 70.0f) {
-        drawBox({-3.8f, -0.01f, -30.5f}, {3.8f, 0.035f, 30.5f}, cobbleTint, 1.0f,
-                WitnessMaterialKind::WetCobblestone, 0.44f);
+    // Structured road & plaza network rendered directly from villageRoads()
+    // (MainAvenue, DistrictRoad/Plaza, Alley, NarrowLane — single source of truth).
+    for (const RoadSegment& rs : villageRoads()) {
+        if (indoorCull && rs.y > -1.0f) continue;
+        if (std::fabs(rs.y - 8.0f) < 0.1f && tgt.z > 28.0f) continue;
+        if (std::fabs(rs.y - 0.0f) < 0.1f && tgt.z > 82.0f) continue;
+        if (std::fabs(rs.y - (-8.0f)) < 0.1f && tgt.z < 12.0f) continue;
+        const bool isMain = (rs.tier == RoadTier::MainAvenue);
+        const bool isDistrict = (rs.tier == RoadTier::DistrictRoad);
+        const bool isAlley = (rs.tier == RoadTier::Alley);
+        const Color rTint = isMain ? cobbleTint
+                                   : (isDistrict ? cobbleTint
+                                                 : (isAlley ? cobbleDarkTint
+                                                            : Color{182, 188, 184, 255}));
+        const float uv = isMain ? 0.44f : (isDistrict ? 0.42f : (isAlley ? 0.50f : 0.56f));
+        const float topOff = rs.isPlaza ? 0.025f : (isMain ? 0.038f : 0.032f);
+        drawBox({rs.minX, rs.y - 0.01f, rs.minZ}, {rs.maxX, rs.y + topOff, rs.maxZ},
+                rTint, 1.0f, WitnessMaterialKind::WetCobblestone, uv);
     }
-    if (tgt.z < 10.0f) {
-        drawBox({-3.8f, 7.99f, -112.0f}, {3.8f, 8.035f, -44.5f}, cobbleTint, 1.0f,
-                WitnessMaterialKind::WetCobblestone, 0.44f);
-    }
-
-    // ProofHall exterior wet stone apron connecting street to East doorway.
-    drawBox({-7.4f, y0 - 0.01f, 95.8f}, {-3.8f, y0 + 0.045f, 100.2f}, cobbleTint, 1.0f,
-            WitnessMaterialKind::WetCobblestone, 0.48f);
 
     // ProofHall physical interior weathered timber plank floor (never cuttable).
     drawBox({-18.6f, y0 - 0.01f, 91.4f}, {-7.4f, y0 + 0.05f, 104.6f}, timberFloorTint, 1.0f,

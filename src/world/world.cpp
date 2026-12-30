@@ -1,4 +1,5 @@
 #include "world/world.hpp"
+#include "world/village_layout.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,175 +38,40 @@ Prop makeBuilding(PropKind kind, double x, double z, float w, float d, float wal
 const std::vector<Prop>& villageProps() {
     static const std::vector<Prop> props = [] {
         std::vector<Prop> v;
-        auto building = [&v](PropKind k, double x, double z, float w, float d, float wallH,
-                             float roofH, uint8_t style, uint32_t seed) {
-            v.push_back(makeBuilding(k, x, z, w, d, wallH, roofH, style, seed));
-        };
-        auto fixture = [&v](PropKind k, double x, double z, uint32_t seed) {
-            v.push_back(makeProp(k, x, z, seed));
-        };
 
         // =====================================================================
-        // Gu Yue Village - the canon settlement from the opening arc:
-        //   * the clan pavilion at the center of authority (ch. 1, 4)
-        //   * an academy and its hostel (ch. 4, 57)
-        //   * bamboo houses "in great numbers" (ch. 17)
-        //   * three taverns and an inn (ch. 12, 13, 57)
-        //   * the Spirit Gu Altar that anchors the opening loop
-        // Laid out as a lived-in mountain village rather than a level.
+        // Gu Yue Village - built from structured data registries in
+        // src/world/village_layout.hpp (roads, buildings by tier, foliage by
+        // tier, and roadside fixtures). Single source of truth.
         // =====================================================================
-
-        // --- Spirit Gu Altar (east; the offering site) -----------------------
-        {
-            Prop p = makeProp(PropKind::Altar, ALTAR_X, ALTAR_Z, 0xA17A2);
-            p.size = 1.0f;
+        for (const BuildingLot& lot : villageBuildingLots()) {
+            Prop p = makeBuilding(lot.kind, lot.x, lot.z, lot.w, lot.d,
+                                  lot.wallH, lot.roofH, lot.style, lot.seed);
+            p.role = static_cast<uint8_t>(lot.role);
             v.push_back(p);
         }
 
-        // --- clan pavilion quarter (Upper terrace, authority center) --------
-        building(PropKind::Hall, -14.5, -62.0, 9.0f, 7.0f, 3.5f, 3.1f, 1, 101);
-        building(PropKind::Hall, -9.5, -5.5, 7.4f, 5.0f, 2.65f, 2.35f, 1, 102);   // academy (Mid)
-        building(PropKind::Hall, -32.0, -66.0, 3.8f, 3.2f, 1.9f, 1.5f, 2, 103);   // ancestor shrine
-        building(PropKind::Tower, -4.2, -11.8, 2.6f, 2.6f, 6.0f, 1.6f, 3, 104);   // watchtower
-        building(PropKind::House, -16.5, -3.0, 4.4f, 3.6f, 2.05f, 1.55f, 0, 105); // academy hostel
-
-        // --- market square quarter (west; stalls around a well) --------------
-        building(PropKind::House, -10.6, 6.6, 4.2f, 3.6f, 2.10f, 1.55f, 2, 106); // tea house
-        building(PropKind::House, -23.5, 7.0, 5.0f, 4.0f, 2.20f, 1.75f, 3, 107); // tavern: green bamboo wine
-        building(PropKind::House, -18.5, 18.8, 4.8f, 3.9f, 2.15f, 1.65f, 0, 108);
-        building(PropKind::House, -8.5, 19.5, 4.4f, 3.6f, 2.05f, 1.55f, 2, 109);
-        fixture(PropKind::Well, -16.0, 11.8, 600);
-
-        const double stalls[][2] = {
-            {-20.2, 10.0}, {-19.4, 14.6}, {-15.2, 16.2}, {-11.8, 14.2}, {-12.2, 10.2}, {-16.6, 8.6},
-        };
-        for (int i = 0; i < 6; ++i) fixture(PropKind::Stall, stalls[i][0], stalls[i][1], 610u + static_cast<uint32_t>(i));
-
-        // --- inn + southern residential rows --------------------------------
-        building(PropKind::Hall, 19.0, 9.5, 6.0f, 4.6f, 2.4f, 1.9f, 0, 110);  // inn
-        building(PropKind::House, 9.6, 7.8, 5.0f, 4.0f, 2.15f, 1.70f, 0, 111);
-        building(PropKind::House, 2.5, 15.5, 4.8f, 3.8f, 2.10f, 1.60f, 2, 112);
-        building(PropKind::House, 12.8, 16.8, 4.6f, 3.7f, 2.10f, 1.60f, 3, 113); // tavern
-        building(PropKind::House, -3.0, 22.0, 5.0f, 4.0f, 2.20f, 1.70f, 2, 114);
-        building(PropKind::Tower, 14.5, 13.0, 2.4f, 2.4f, 5.2f, 1.4f, 3, 115);
-
-        // --- eastern / northern housing ring --------------------------------
-        building(PropKind::House, 8.6, -10.6, 4.6f, 3.8f, 2.10f, 1.65f, 0, 116);
-        building(PropKind::House, 14.5, 4.0, 4.4f, 3.6f, 2.05f, 1.55f, 2, 117);
-        building(PropKind::House, 18.5, -1.0, 4.2f, 3.4f, 2.00f, 1.50f, 0, 118);
-        building(PropKind::House, 9.0, -16.5, 4.8f, 3.8f, 2.10f, 1.60f, 2, 119);
-        building(PropKind::House, -2.5, -18.0, 4.4f, 3.6f, 2.05f, 1.55f, 0, 120);
-        building(PropKind::House, -18.0, -19.0, 5.4f, 4.4f, 2.25f, 1.75f, 3, 121);
-        building(PropKind::House, 20.5, -14.5, 4.6f, 3.8f, 2.10f, 1.65f, 0, 122);
-        building(PropKind::House, 24.0, 5.5, 4.6f, 3.8f, 2.10f, 1.60f, 2, 123);
-        building(PropKind::House, -25.0, -1.5, 4.4f, 3.6f, 2.05f, 1.55f, 0, 124);
-        building(PropKind::House, -6.0, -22.5, 5.0f, 4.0f, 2.15f, 1.65f, 2, 125);
-
-        // --- lanterns along the streets, plaza and altar approach -----------
-        const double lanterns[][2] = {
-            {-4.8, -2.0}, {4.8, -2.0}, {-4.8, 5.0}, {4.8, 5.0},
-            {13.5, -5.2}, {17.6, -8.8},
-            {-6.5, 5.5}, {-11.0, 8.4}, {-21.0, 8.6}, {-21.2, 15.6}, {-10.8, 16.8},
-            {-5.0, -6.0}, {-12.0, -9.5}, {-19.0, -9.8},
-            {8.0, 3.0}, {15.0, 1.0}, {17.5, 8.0}, {1.0, 12.0},
-        };
-        for (int i = 0; i < 18; ++i) {
-            Prop p = makeProp(PropKind::Lantern, lanterns[i][0], lanterns[i][1], 200u + static_cast<uint32_t>(i));
-            p.size = 1.0f;
+        for (const FixtureSpot& l : villageLanterns()) {
+            Prop p = makeProp(PropKind::Lantern, l.x, l.z, l.seed);
+            p.size = l.size;
             v.push_back(p);
         }
 
-        // --- practice posts along the training field ------------------------
-        const double posts[][2] = {
-            {-3.2, -0.9}, {-1.6, -0.9}, {0.0, -0.9}, {1.6, -0.9}, {3.2, -0.9},
-            {3.8, 0.9}, {3.8, 3.0}, {-3.6, 1.2}, {-3.6, 3.3}, {0.2, 4.1}, {-1.8, 4.1},
-        };
-        for (int i = 0; i < 11; ++i) {
-            Prop p = makeProp(PropKind::TrainingPost, posts[i][0], posts[i][1], 300u + static_cast<uint32_t>(i));
-            p.size = 1.0f;
+        for (const FixtureSpot& tp : villageTrainingPosts()) {
+            Prop p = makeProp(PropKind::TrainingPost, tp.x, tp.z, tp.seed);
+            p.size = tp.size;
             v.push_back(p);
         }
 
-        // --- district build-out: Upper (clan), Lower (market & dorms) --------
-        // Every added building takes an existing simulation role (home, guard
-        // post, stall, tavern) so nothing is decorative-only.
-        struct DistrictBuilding {
-            PropKind kind;
-            BuildingRole role;
-            double x, z;
-            float w, d, wallH, roofH;
-            uint8_t style;
-        };
-        const DistrictBuilding districts[] = {
-            // Upper terrace: clan retainers and a watch post near the north gate.
-            {PropKind::House, BuildingRole::Home, -30.0, -52.0, 5.0f, 4.0f, 2.15f, 1.65f, 2},
-            {PropKind::House, BuildingRole::Home, -8.0, -48.0, 4.6f, 3.8f, 2.10f, 1.60f, 0},
-            {PropKind::House, BuildingRole::Home, 12.0, -55.0, 5.2f, 4.2f, 2.20f, 1.70f, 2},
-            {PropKind::House, BuildingRole::Home, 28.0, -46.0, 4.4f, 3.6f, 2.05f, 1.55f, 0},
-            {PropKind::Tower, BuildingRole::GuardPost, -12.0, -90.0, 2.4f, 2.4f, 5.2f, 1.4f, 3},
-            // Lower terrace: market row, dorms and a tavern.
-            {PropKind::House, BuildingRole::Home, -40.0, 50.0, 5.0f, 4.0f, 2.15f, 1.65f, 0},
-            {PropKind::House, BuildingRole::Home, -25.0, 72.0, 4.6f, 3.8f, 2.10f, 1.60f, 2},
-            {PropKind::House, BuildingRole::Home, -5.0, 78.0, 5.0f, 4.0f, 2.15f, 1.65f, 0},
-            {PropKind::House, BuildingRole::Home, 15.0, 74.0, 4.4f, 3.6f, 2.05f, 1.55f, 2},
-            {PropKind::House, BuildingRole::Home, 35.0, 62.0, 5.0f, 4.0f, 2.15f, 1.65f, 0},
-            {PropKind::House, BuildingRole::Home, 45.0, 45.0, 4.4f, 3.6f, 2.05f, 1.55f, 2},
-            {PropKind::Stall, BuildingRole::MarketStall, -32.0, 52.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
-            {PropKind::Stall, BuildingRole::MarketStall, -22.0, 56.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
-            {PropKind::Stall, BuildingRole::MarketStall, -12.0, 52.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
-            {PropKind::Stall, BuildingRole::MarketStall, 22.0, 56.0, 1.0f, 1.0f, 1.0f, 1.0f, 0},
-            {PropKind::ProofHall, BuildingRole::Tavern, kProofHall.center.x, kProofHall.center.z,
-             static_cast<float>(kProofHall.outerW), static_cast<float>(kProofHall.outerD),
-             kProofHall.ceilingH, kProofHall.ridgeH - kProofHall.ceilingH, 3},
-        };
-        constexpr int kDistrictCount = static_cast<int>(sizeof(districts) / sizeof(districts[0]));
-        for (int i = 0; i < kDistrictCount; ++i) {
-            const DistrictBuilding& db = districts[i];
-            Prop p = makeBuilding(db.kind, db.x, db.z, db.w, db.d, db.wallH, db.roofH, db.style,
-                                  700u + static_cast<uint32_t>(i));
-            p.role = static_cast<uint8_t>(db.role);
+        for (const FoliageSpot& f : villageFoliage()) {
+            Prop p = makeProp(f.kind, f.x, f.z, f.seed);
+            p.size = f.size;
             v.push_back(p);
         }
 
-        // --- greenery: bamboo groves and mountain trees between buildings ---
-        struct TreeDef {
-            double x;
-            double z;
-            PropKind kind;
-            float size;
-        };
-        const TreeDef trees[] = {
-            {-14.5, -1.0, PropKind::Conifer, 1.25f}, {-14.0, -9.8, PropKind::Broadleaf, 1.20f},
-            {-12.0, 7.2, PropKind::Conifer, 1.10f},   {-7.5, 13.0, PropKind::Broadleaf, 1.18f},
-            {-2.0, 12.4, PropKind::Bamboo, 1.10f},    {4.8, 12.0, PropKind::Broadleaf, 1.22f},
-            {13.8, 11.5, PropKind::Conifer, 1.15f},   {18.0, 9.2, PropKind::Broadleaf, 1.20f},
-            {21.0, 3.0, PropKind::Bamboo, 1.05f},     {22.0, -3.8, PropKind::Broadleaf, 1.18f},
-            {19.6, -12.2, PropKind::Conifer, 1.20f},  {12.5, -14.8, PropKind::Broadleaf, 1.24f},
-            {5.5, -14.8, PropKind::Conifer, 1.10f},   {-1.2, -15.8, PropKind::Broadleaf, 1.20f},
-            {-9.6, -13.8, PropKind::Conifer, 1.16f},  {-14.8, 4.0, PropKind::Bamboo, 1.02f},
-            {17.8, -1.2, PropKind::Bamboo, 1.00f},
-            {-24.0, 12.5, PropKind::Bamboo, 1.08f},   {-24.5, 16.5, PropKind::Conifer, 1.12f},
-            {-7.0, 9.0, PropKind::Bamboo, 1.05f},     {-4.5, 16.5, PropKind::Broadleaf, 1.16f},
-            {6.5, 18.5, PropKind::Conifer, 1.10f},    {16.0, 20.0, PropKind::Bamboo, 1.02f},
-            {22.5, 14.0, PropKind::Broadleaf, 1.18f}, {25.0, -6.0, PropKind::Conifer, 1.15f},
-            {-24.0, -13.0, PropKind::Bamboo, 1.06f},  {-20.0, -22.0, PropKind::Conifer, 1.12f},
-            {3.0, -20.5, PropKind::Bamboo, 1.08f},    {15.5, -20.0, PropKind::Conifer, 1.12f},
-            {-11.5, 21.5, PropKind::Broadleaf, 1.14f}, {9.5, 21.0, PropKind::Broadleaf, 1.16f},
-        };
-        for (int i = 0; i < 31; ++i) {
-            Prop p = makeProp(trees[i].kind, trees[i].x, trees[i].z, 400u + static_cast<uint32_t>(i));
-            p.size = trees[i].size;
-            v.push_back(p);
-        }
-
-        // --- boulders --------------------------------------------------------
-        const double rocks[][2] = {
-            {-13.2, 1.8}, {6.0, 9.8}, {18.2, 6.0}, {-6.8, -14.5}, {13.8, 14.0}, {2.8, -13.6},
-            {-21.5, 2.5}, {21.0, -9.0}, {-3.5, 19.0},
-        };
-        for (int i = 0; i < 9; ++i) {
-            Prop p = makeProp(PropKind::Rock, rocks[i][0], rocks[i][1], 500u + static_cast<uint32_t>(i));
-            p.size = 0.85f + 0.12f * static_cast<float>(i % 3);
+        for (const FixtureSpot& rk : villageRocks()) {
+            Prop p = makeProp(PropKind::Rock, rk.x, rk.z, rk.seed);
+            p.size = rk.size;
             v.push_back(p);
         }
 

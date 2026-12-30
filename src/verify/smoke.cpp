@@ -8,6 +8,7 @@
 
 #include "witness/witness_camera.hpp"
 #include "witness/witness_scene.hpp"
+#include "world/village_layout.hpp"
 
 using re::ALTAR_X;
 using re::ALTAR_Z;
@@ -834,6 +835,28 @@ int runSmoke() {
         sim.debugFastForwardVillage(90.0f);
         ck.check(sim.debugVillagersInside() == 0, "daytime empties the houses into the trades");
         ck.check(sim.debugNavBlocked(-14.5, -62.0), "navigation treats the clan pavilion as solid");
+        {
+            bool layoutClean = true;
+            for (const re::BuildingLot& lot : re::villageBuildingLots()) {
+                if (lot.kind == re::PropKind::Stall || lot.kind == re::PropKind::Well ||
+                    lot.kind == re::PropKind::Altar) {
+                    continue;
+                }
+                const double hw = static_cast<double>(lot.w) * 0.5;
+                const double hd = static_cast<double>(lot.d) * 0.5;
+                if (re::rectOverlapsRoad(lot.x - hw, lot.x + hw, lot.z - hd, lot.z + hd, true, 0.2)) {
+                    layoutClean = false;
+                }
+            }
+            for (const re::FoliageSpot& f : re::villageFoliage()) {
+                if (re::onAnyRoad(f.x, f.z, 0.5)) layoutClean = false;
+            }
+            for (const re::FixtureSpot& r : re::villageRocks()) {
+                if (re::onAnyRoad(r.x, r.z, 0.4)) layoutClean = false;
+            }
+            ck.check(layoutClean,
+                     "structured town layout keeps buildings, foliage, and rocks clear of roads");
+        }
         ck.check(!sim.debugNavBlocked(0.0, 0.0), "navigation leaves the training ground open");
         ck.check(sim.debugNavReachable({0.0, 0.0}, {-16.0, 12.0}),
                  "villagers can path from the field to the market");
