@@ -472,6 +472,9 @@ Vector3 WitnessCamera::rightXZ() const {
 void WitnessCamera::reset(Vector3 subjectFeetPos, float yawDeg) {
     yawDeg_ = yawDeg;
     desiredYawDeg_ = yawDeg;
+    pitchDeg_ = 18.0f;
+    desiredPitchDeg_ = 18.0f;
+    userBoomDist_ = 11.5f;
     prevFov_ = kFovYDeg;
     cam_.fovy = kFovYDeg;
     indoorMode_ = insideProofHallInterior(subjectFeetPos.x, subjectFeetPos.z, 0.0);
@@ -1016,6 +1019,145 @@ void WitnessCamera::update(float dt, Vector3 subjectFeetPos, float manualYawAxis
     const float stepDist = vecLen(vecSub(cam_.position, prevPos));
 
     updateOcclusion(safeDt, subjectFeetPos, hasNpc, npcFeetPos);
+    const WitnessMetrics fm = evaluateFramingAt(subjectFeetPos, viewW_, viewH_);
+    metrics_.charHeightFrac = fm.charHeightFrac;
+    metrics_.feetAnchorYFrac = fm.feetAnchorYFrac;
+    metrics_.inFramingBand = fm.inFramingBand;
+    metrics_.isLowAngle = fm.isLowAngle;
+    metrics_.yawDeg = yawDeg_;
+    metrics_.yawSpeedDeg = actualYawSpeed;
+    metrics_.stepDist = stepDist;
+    metrics_.fovYDeg = cam_.fovy;
+    metrics_.fovSnapped = fm.fovSnapped;
+    metrics_.insideSolid = fm.insideSolid;
+    metrics_.nearPlaneClip = fm.nearPlaneClip;
+    metrics_.outsideAirVolume = fm.outsideAirVolume;
+    metrics_.finiteOk = fm.finiteOk;
+    prevFov_ = cam_.fovy;
+}
+
+void WitnessCamera::updateInteractive(float dt, Vector3 subjectFeetPos,
+                                      const InteractiveCameraInput& input) {
+    if (!initialized_) {
+        reset(subjectFeetPos, yawDeg_);
+        activeBoom_ = indoorMode_ ? std::min(userBoomDist_, 5.2f) : userBoomDist_;
+    }
+    const float safeDt = std::max(1e-4f, dt);
+
+    // 1. Responsive 360° yaw (mouse + Z/X + Arrows) with smooth lock-on assist when idle.
+    const float prevYaw = yawDeg_;
+    const bool manualYaw =
+        std::fabs(input.mouseYawDeltaDeg) > 1e-4f || std::fabs(input.keyYawAxis) > 0.01f;
+    if (manualYaw) {
+        desiredYawDeg_ =
+            wrapDeg180(desiredYawDeg_ + input.mouseYawDeltaDeg + input.keyYawAxis * 95.0f * safeDt);
+    } else if (input.hasLockTarget) {
+        const float targetYaw =
+            std::atan2(subjectFeetPos.x - input.lockTargetPos.x,
+                       subjectFeetPos.z - input.lockTargetPos.z) *
+            (180.0f / kPi);
+        const float err = wrapDeg180(targetYaw - desiredYawDeg_);
+        desiredYawDeg_ = wrapDeg180(desiredYawDeg_ + err * std::min(1.0f, 5.5f * safeDt));
+    }
+    const float rotAlpha = 1.0f - std::exp(-22.0f * safeDt);
+    yawDeg_ = wrapDeg180(yawDeg_ + wrapDeg180(desiredYawDeg_ - yawDeg_) * rotAlpha);
+    const float actualYawSpeed = std::fabs(wrapDeg180(yawDeg_ - prevYaw)) / safeDt;
+
+    // 2. Smooth vertical pitch orbit clamped cleanly in [10°, 52°].
+    desiredPitchDeg_ = std::clamp(
+        desiredPitchDeg_ + input.mousePitchDeltaDeg + input.keyPitchAxis * 55.0f * safeDt,
+        10.0f, 52.0f);
+    pitchDeg_ += (desiredPitchDeg_ - pitchDeg_) * rotAlpha;
+
+    // 3. Scroll-wheel zoom with automatic indoor pull-in.
+    userBoomDist_ = std::clamp(userBoomDist_ - input.zoomDelta * 1.15f, 4.5f, 18.0f);
+    const bool subjectIndoors = insideProofHallInterior(subjectFeetPos.x, subjectFeetPos.z, -0.15);
+    indoorMode_ = subjectIndoors;
+    const float targetBoom = subjectIndoors ? std::min(userBoomDist_, 5.2f) : userBoomDist_;
+    const float zoomAlpha = 1.0f - std::exp(-10.0f * safeDt);
+    activeBoom_ += (targetBoom - activeBoom_) * zoomAlpha;
+
+    // 4. Spherical orbit position around subject shoulder/chest anchor.
+    const Vector3 anchor{subjectFeetPos.x, subjectFeetPos.y + 1.35f, subjectFeetPos.z};
+    const float yawRad = yawDeg_ * kDeg2Rad;
+    const float pitchRad = pitchDeg_ * kDeg2Rad;
+    const float horiz = activeBoom_ * std::cos(pitchRad);
+    const float vert = activeBoom_ * std::sin(pitchRad);
+    Vector3 rawDesired{
+        anchor.x + std::sin(yawRad) * horiz,
+        anchor.y + vert,
+        anchor.z + std::cos(yawRad) * horiz,
+    };
+    if (subjectIndoors) {
+        const float maxCeilY = kTerraceY + kProofHall.ceilingH - 0.45f;
+        const float minAirY = subjectFeetPos.y + 1.85f;
+        rawDesired.y = std::clamp(rawDesired.y, minAirY, maxCeilY);
+    }
+    const float rawGroundY = groundAt(rawDesired.x, rawDesired.z);
+    if (rawDesired.y < rawGroundY + 0.55f) rawDesired.y = rawGroundY + 0.55f;
+
+    // 5. Spring-arm ray pull-in against solid walls, gates, cliffs, and pillars.
+    Vector3 resolvedPos = rawDesired;
+    const Vector3 armVec = vecSub(rawDesired, anchor);
+    const float armLen = vecLen(armVec);
+    if (armLen > 0.2f) {
+        const Vector3 dir = vecScale(armVec, 1.0f / armLen);
+        float bestT = armLen;
+        for (const SliceBox3D& b : boxes_) {
+            if (!b.solid || (b.isGateDoor && !gatesClosed_)) continue;
+            float tHit = 0.0f;
+            if (rayIntersectsAABB(anchor, dir, bestT, b.min, b.max, kWallClearance, &tHit)) {
+                bestT = std::min(bestT, tHit);
+            }
+        }
+        for (const SliceCyl3D& c : cyls_) {
+            if (!c.solid) continue;
+            float tHit = 0.0f;
+            if (rayIntersectsCylinderY(anchor, dir, bestT, c.x, c.z, c.yMin, c.yMax,
+                                       c.radius + kWallClearance, &tHit)) {
+                bestT = std::min(bestT, tHit);
+            }
+        }
+        if (bestT < armLen) {
+            resolvedPos = vecAdd(anchor, vecScale(dir, std::max(1.6f, bestT - kWallClearance)));
+        }
+    }
+    const float resGroundY = groundAt(resolvedPos.x, resolvedPos.z);
+    if (resolvedPos.y < resGroundY + 0.55f) resolvedPos.y = resGroundY + 0.55f;
+    if (pointInsideAnySolid(resolvedPos, kWallClearance)) {
+        resolvedPos = resolveCollision(resolvedPos, anchor);
+    }
+
+    // 6. Crisp exponential follow (no 0.135 m/frame clamp so mouse orbit feels instant).
+    const Vector3 prevPos = cam_.position;
+    const float followAlpha = 1.0f - std::exp(-18.0f * safeDt);
+    Vector3 nextPos{
+        prevPos.x + (resolvedPos.x - prevPos.x) * followAlpha,
+        prevPos.y + (resolvedPos.y - prevPos.y) * followAlpha,
+        prevPos.z + (resolvedPos.z - prevPos.z) * followAlpha,
+    };
+    const float nextGroundY = groundAt(nextPos.x, nextPos.z);
+    if (nextPos.y < nextGroundY + 0.55f) nextPos.y = nextGroundY + 0.55f;
+    if (pointInsideAnySolid(nextPos, 0.0f)) nextPos = resolvedPos;
+
+    const Vector3 desiredTarget{
+        subjectFeetPos.x,
+        subjectFeetPos.y + (subjectIndoors ? 1.45f : 1.75f),
+        subjectFeetPos.z,
+    };
+    Vector3 nextTarget{
+        cam_.target.x + (desiredTarget.x - cam_.target.x) * followAlpha,
+        cam_.target.y + (desiredTarget.y - cam_.target.y) * followAlpha,
+        cam_.target.z + (desiredTarget.z - cam_.target.z) * followAlpha,
+    };
+    if (nextTarget.y >= nextPos.y - 0.15f) nextTarget.y = nextPos.y - 0.15f;
+
+    cam_.position = nextPos;
+    cam_.target = nextTarget;
+    cam_.fovy = kFovYDeg;
+
+    const float stepDist = vecLen(vecSub(cam_.position, prevPos));
+    updateOcclusion(safeDt, subjectFeetPos, false, {0.0f, 0.0f, 0.0f});
     const WitnessMetrics fm = evaluateFramingAt(subjectFeetPos, viewW_, viewH_);
     metrics_.charHeightFrac = fm.charHeightFrac;
     metrics_.feetAnchorYFrac = fm.feetAnchorYFrac;

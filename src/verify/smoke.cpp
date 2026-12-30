@@ -1258,6 +1258,34 @@ int runSmoke() {
                  "Witness Z/X yaw rotates smoothly under 20 deg/s (" + std::to_string(yawDelta) +
                      " deg, max " + std::to_string(maxYawRate) + "/s)");
 
+        // Interactive 360° mouse-look, pitch, and scroll-wheel zoom camera check.
+        {
+            cam.reset(pFeet, 30.0f);
+            const float iYaw0 = cam.yawDeg();
+            const float iPitch0 = cam.pitchDeg();
+            const float iBoom0 = cam.boomDist();
+            for (int i = 0; i < 20; ++i) {
+                re::witness::InteractiveCameraInput cin;
+                cin.enabled = true;
+                if (i == 0) {
+                    cin.mouseYawDeltaDeg = 45.0f;
+                    cin.mousePitchDeltaDeg = 12.0f;
+                    cin.zoomDelta = 3.0f;
+                }
+                cam.updateInteractive(kStep, pFeet, cin);
+            }
+            const float dYaw = std::fabs(cam.yawDeg() - iYaw0);
+            const float dPitch = cam.pitchDeg() - iPitch0;
+            const WitnessMetrics im = cam.metrics();
+            ck.check(dYaw > 35.0f && dPitch > 8.0f && cam.pitchDeg() >= 10.0f &&
+                         cam.pitchDeg() <= 52.0f && cam.boomDist() < iBoom0 - 1.5f &&
+                         cam.boomDist() >= 4.5f && cam.boomDist() <= 18.0f &&
+                         !im.insideSolid && im.finiteOk,
+                     "interactive mouse orbit/pitch/zoom responds smoothly (dYaw=" +
+                         std::to_string(dYaw) + " dPitch=" + std::to_string(dPitch) +
+                         " boom=" + std::to_string(cam.boomDist()) + ")");
+        }
+
         const WitnessMetrics fm = cam.evaluateFramingAt(pFeet, 1280, 720);
         ck.check(fm.inFramingBand,
                  "Witness TPP framing keeps hero in 8-16% band (H=" +

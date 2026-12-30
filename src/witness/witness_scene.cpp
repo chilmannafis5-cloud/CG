@@ -2118,8 +2118,8 @@ void WitnessScene::renderMinimalHud(const WitnessCamera& cam, const Simulation& 
         std::snprintf(line, sizeof(line), "Rank %d  Wt %.1f  Str %.0f  Agi %.2fx",
                       sim.debugPlayerRank(), ls.totalWeight, ls.totalStrain, ls.effectiveAgility);
         drawUiText(line, lx, static_cast<float>(ty) + 86.0f * s, fsz, {194, 206, 208, 230}, false);
-        drawUiText("WASD | MMB/Tab look | Z/X yaw | F lock | F3 | Esc", lx,
-                   static_cast<float>(ty) + 106.0f * s, 11.0f * s, {158, 170, 172, 215}, false);
+        drawUiText("WASD | Mouse Orbit (Tab cursor) | Wheel Zoom | Arrows/Z/X | F Lock | F4 FX | Esc", lx,
+                   static_cast<float>(ty) + 106.0f * s, 10.2f * s, {158, 170, 172, 215}, false);
     }
 }
 

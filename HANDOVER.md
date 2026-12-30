@@ -56,11 +56,11 @@ Current verification status (**Phase 4.3 / `v0.4.3`**):
 |---|---|
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`** (incl. `village_layout.hpp`), **`RAW_DRAWTEXT_HITS=0`** |
-| `reverend_engine.exe --smoke` | **131 passed, 0 failed** (adds strict town layout validator keeping buildings/foliage/rocks clear of roads) |
+| `reverend_engine.exe --smoke` | **132 passed, 0 failed** (adds interactive mouse orbit/pitch/zoom camera check + structured town layout validator) |
 | `build.bat capture` | **10 saved, 0 failed** (all 10 visually verified: poised Jian sword `pitch=42°/yaw=26°`, 2-bone IK limbs, bronze hairpin, 5×7 Verlet robe, clean structured town) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** (`14` dusk NPCs inside `ProofHall`) |
 | `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash **`5d7c896183968757`**) |
-| `reverend_engine.exe --probe-witness` (Phase 4.3, Amendment A-2, `WATERFOX_PROCS=32`) | **11 passed, 0 failed** (`720p p50=7.48/p95=8.62 ms (116.0 FPS)/max=11.97 ms`, `1080p p50=11.30/p95=14.61 ms (68.5 FPS)/max=22.81 ms`, `P8 max=12.44 ms`, `P10 rssGrowth=-9.18%, drift=-10.7%`; note first run at `WATERFOX_PROCS=33` had 1 transient `7b` OS spike `max=83.89 ms`) |
+| `reverend_engine.exe --probe-witness` (interactive camera patch, A-2, `WATERFOX_PROCS=32`) | **FAIL on max OS spikes under contention** — Run 1: **10 passed, 1 failed** (`7b p50=8.94/p95=13.78 ms (72.6 FPS)/max=150.47 ms`, `7c` PASS `p95=15.41 ms/max=19.89 ms`); Run 2: **9 passed, 2 failed** (`7b p50=9.53/p95=26.91 ms (37.2 FPS)/max=116.16 ms`, `7c p50=12.20/p95=17.88 ms (55.9 FPS)/max=188.17 ms`). Probes `1–6, 7a, 8, 10` all PASS (`P8 max=12.83–14.73 ms`, `P10 rssGrowth=-9.09%..-9.14%, drift=-6.5%..-7.9%`). Note `updateInteractive()` is not called by `--probe-witness` (frozen `WitnessCamera::update()` unchanged; prior `f19d8d1` passed `11/0`: `720p p95=8.62/max=11.97 ms`, `1080p p95=14.61/max=22.81 ms`). Uncontended re-verification pending. |
 | `reverend_engine.exe --soak 3` (Phase 4.3) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0x6dfdc928f7d90e75`**, 23 villagers, 56 buildings, `enemies 63` max, `wounded 14`, **`80.9 s`**) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
@@ -81,12 +81,10 @@ Phase 2 Witness Proof Slice is formally **`GO — Candidate A (True 3D Witness)`
 
 ## 3. Controls
 
-`WASD` move (screen-relative) - mouse aim - `LMB`/`J` slash - `Q` Moonlight Gu -
-`RMB` hold to guard (Locked view) - `Shift`/`Space` dodge - `F` toggle enemy lock-on - `N` roll vessel/aptitude (Title screen) - `E` offer stones at the
+`WASD` move (camera-relative) - **mouse orbit (360° yaw & pitch; `Tab` frees/locks cursor, `MMB` drag also orbits)** - **scroll wheel zoom** - **`Arrows` / `Z`/`X` keyboard orbit** - `LMB`/`J` slash - `Q` Moonlight Gu -
+`RMB` hold to guard/parry - `Shift`/`Space` dodge roll - `F` toggle enemy lock-on - `N` roll vessel/aptitude (Title screen) - `E` offer stones at the
 altar, trade with the merchant, donate 1 Primeval Stone at the clan pavilion (if nearby,
-treasury not full), villager dialogue - `C`/`Tab` camera toggle - wheel zoom
-(0.92-4.4 Locked, 0.55-2.6 RTS) - `Z`/`X` smooth view rotation (also `MMB` drag in
-Locked view; `MMB` pans in RTS) - RTS: `RMB` move order - `Esc`/`P` pause - `H`/`F1`
+treasury not full), villager dialogue - `F3` telemetry HUD - `F4` toggle post-FX (Atmospheric ACES / Retro Crisp) - `Esc`/`P` pause - `H`/`F1`
 help - `Enter` confirm - `R` restart on end screens - `Q` quit (title/pause/end
 screens only).
 

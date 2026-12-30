@@ -55,16 +55,16 @@ void drawHelpOverlay(const WitnessScene& scene, int sw, int sh) {
                      22.0f, {226, 218, 200, 244}, true);
     const char* lines[] = {
         "WASD           Move (camera-relative)",
-        "Tab / MMB      Toggle mouse look / Drag orbit yaw",
-        "Z / X          Smooth yaw rotation",
+        "Mouse          Orbit camera (yaw & pitch; Tab frees cursor)",
+        "Scroll Wheel   Zoom camera in / out",
+        "Arrows / Z X   Keyboard camera orbit",
         "F              Toggle enemy lock-on",
         "LMB / J        Crescent Sabre slash",
         "Q              Cast Moonlight Gu (15 essence)",
         "RMB (hold)     Guard / timed parry",
         "Space / Shift  Dodge roll (30 stamina)",
         "E              Interact (altar, merchant, pavilion, NPC)",
-        "F3             Toggle telemetry HUD",
-        "F4             Toggle post-FX (Atmospheric / Retro)",
+        "F3 / F4        Toggle telemetry HUD / post-FX mode",
         "P / Esc        Pause / close overlay",
     };
     for (int i = 0; i < 12; ++i) {
@@ -112,11 +112,20 @@ int runWitnessInteractive() {
     bool quit = false;
     double worldTime = 0.0;
     double accumulator = 0.0;
+    float pendingMouseDx = 0.0f;
+    float pendingMouseDy = 0.0f;
+    float pendingWheel = 0.0f;
 
     auto releaseCursor = [&]() {
         if (mouseLook) {
             EnableCursor();
             mouseLook = false;
+        }
+    };
+    auto lockCursor = [&]() {
+        if (!mouseLook) {
+            DisableCursor();
+            mouseLook = true;
         }
     };
 
@@ -144,6 +153,10 @@ int runWitnessInteractive() {
             }
             if (confirmPressed) {
                 restart();
+                lockCursor();
+                pendingMouseDx = 0.0f;
+                pendingMouseDy = 0.0f;
+                pendingWheel = 0.0f;
                 accumulator = 0.0;
                 continue;
             }
@@ -163,14 +176,17 @@ int runWitnessInteractive() {
             if (helpPressed) {
                 showHelp = !showHelp;
                 if (showHelp) releaseCursor();
+                else if (st == ScreenState::Playing) lockCursor();
             } else if (escPressed) {
                 if (showHelp) {
                     showHelp = false;
+                    if (st == ScreenState::Playing) lockCursor();
                 } else if (st == ScreenState::Playing) {
                     sim.pauseGame();
                     releaseCursor();
                 } else if (st == ScreenState::Paused) {
                     sim.resumeGame();
+                    lockCursor();
                 } else {
                     quit = true;
                     break;
@@ -181,6 +197,7 @@ int runWitnessInteractive() {
                     releaseCursor();
                 } else if (st == ScreenState::Paused) {
                     sim.resumeGame();
+                    lockCursor();
                 }
             }
 
@@ -188,6 +205,7 @@ int runWitnessInteractive() {
             const bool ended =
                 (curState == ScreenState::Victory || curState == ScreenState::Defeat);
             const bool paused = (curState == ScreenState::Paused);
+            if (ended) releaseCursor();
 
             if ((paused || ended) && quitKeyPressed && !showHelp) {
                 quit = true;
@@ -197,29 +215,42 @@ int runWitnessInteractive() {
                 (paused && restartPressed && !showHelp)) {
                 showHelp = false;
                 restart();
+                lockCursor();
+                pendingMouseDx = 0.0f;
+                pendingMouseDy = 0.0f;
+                pendingWheel = 0.0f;
                 accumulator = 0.0;
                 continue;
             }
 
             if (curState == ScreenState::Playing && !showHelp && IsKeyPressed(KEY_TAB)) {
-                mouseLook = !mouseLook;
-                if (mouseLook) DisableCursor();
-                else EnableCursor();
+                if (mouseLook) releaseCursor();
+                else lockCursor();
             }
 
             const float frameDt = std::min(GetFrameTime(), 0.08f);
             accumulator += static_cast<double>(frameDt);
 
-            const Vector2 md = GetMouseDelta();
-            const bool mmbDrag = IsMouseButtonDown(MOUSE_BUTTON_MIDDLE);
-            float mouseYawDelta = 0.0f;
-            if (curState == ScreenState::Playing && !showHelp && (mouseLook || mmbDrag)) {
-                mouseYawDelta = -md.x * 0.16f;
+            if (curState == ScreenState::Playing && !showHelp) {
+                const Vector2 md = GetMouseDelta();
+                if (mouseLook || IsMouseButtonDown(MOUSE_BUTTON_MIDDLE)) {
+                    pendingMouseDx += -md.x * 0.22f;
+                    pendingMouseDy += md.y * 0.16f;
+                }
+                pendingWheel += GetMouseWheelMove();
+            } else {
+                pendingMouseDx = 0.0f;
+                pendingMouseDy = 0.0f;
+                pendingWheel = 0.0f;
             }
 
             const float moveX = (IsKeyDown(KEY_D) ? 1.0f : 0.0f) - (IsKeyDown(KEY_A) ? 1.0f : 0.0f);
             const float moveY = (IsKeyDown(KEY_W) ? 1.0f : 0.0f) - (IsKeyDown(KEY_S) ? 1.0f : 0.0f);
-            const float yawAxis = (IsKeyDown(KEY_X) ? 1.0f : 0.0f) - (IsKeyDown(KEY_Z) ? 1.0f : 0.0f);
+            const float keyYawAxis =
+                ((IsKeyDown(KEY_X) || IsKeyDown(KEY_RIGHT)) ? 1.0f : 0.0f) -
+                ((IsKeyDown(KEY_Z) || IsKeyDown(KEY_LEFT)) ? 1.0f : 0.0f);
+            const float keyPitchAxis =
+                (IsKeyDown(KEY_DOWN) ? 1.0f : 0.0f) - (IsKeyDown(KEY_UP) ? 1.0f : 0.0f);
 
             const Vector3 fwd = cam.forwardXZ();
             const Vector3 right = cam.rightXZ();
@@ -273,13 +304,31 @@ int runWitnessInteractive() {
                 cam.setGatesClosed(sim.debugGatesClosed());
                 const Player& pl = sim.debugPlayer();
                 const float groundY = sim.debugGroundHeight(pl.pos.x, pl.pos.z);
-                const float stepMouseYaw = (steps == 0) ? mouseYawDelta : 0.0f;
-                const bool autoFollow =
-                    (curState == ScreenState::Playing && !showHelp && !mouseLook && !mmbDrag);
-                const Vector3 moveVel{pl.vel.x, 0.0f, pl.vel.y};
-                cam.update(kStep,
-                           {static_cast<float>(pl.pos.x), groundY, static_cast<float>(pl.pos.z)},
-                           yawAxis, false, {0.0f, 0.0f, 0.0f}, stepMouseYaw, autoFollow, moveVel);
+                InteractiveCameraInput camIn;
+                camIn.enabled = (curState == ScreenState::Playing && !showHelp);
+                if (steps == 0) {
+                    camIn.mouseYawDeltaDeg = pendingMouseDx;
+                    camIn.mousePitchDeltaDeg = pendingMouseDy;
+                    camIn.zoomDelta = pendingWheel;
+                    pendingMouseDx = 0.0f;
+                    pendingMouseDy = 0.0f;
+                    pendingWheel = 0.0f;
+                }
+                if (camIn.enabled) {
+                    camIn.keyYawAxis = keyYawAxis;
+                    camIn.keyPitchAxis = keyPitchAxis;
+                    if (sim.debugHasLockOn()) {
+                        const D2 lp = sim.debugLockOnPos();
+                        camIn.hasLockTarget = true;
+                        camIn.lockTargetPos = {static_cast<float>(lp.x),
+                                               sim.debugGroundHeight(lp.x, lp.z),
+                                               static_cast<float>(lp.z)};
+                    }
+                }
+                cam.updateInteractive(kStep,
+                                      {static_cast<float>(pl.pos.x), groundY,
+                                       static_cast<float>(pl.pos.z)},
+                                      camIn);
 
                 worldTime += static_cast<double>(kStep);
                 accumulator -= static_cast<double>(kStep);

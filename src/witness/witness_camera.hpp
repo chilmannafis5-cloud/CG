@@ -80,6 +80,17 @@ struct WitnessMetrics {
     bool finiteOk = true;
 };
 
+struct InteractiveCameraInput {
+    bool enabled = false;
+    float mouseYawDeltaDeg = 0.0f;
+    float mousePitchDeltaDeg = 0.0f;
+    float keyYawAxis = 0.0f;    // [-1, 1] from Z/X or Left/Right arrows
+    float keyPitchAxis = 0.0f;  // [-1, 1] from Up/Down arrows
+    float zoomDelta = 0.0f;     // mouse wheel ticks (+ = zoom in, - = zoom out)
+    bool hasLockTarget = false;
+    Vector3 lockTargetPos{0.0f, 0.0f, 0.0f};
+};
+
 class WitnessCamera {
 public:
     WitnessCamera();
@@ -97,6 +108,10 @@ public:
                 float mouseYawDeltaDeg = 0.0f, bool autoFollowHeading = false,
                 Vector3 moveVelXZ = {0.0f, 0.0f, 0.0f});
 
+    // Responsive interactive third-person orbit camera (360° yaw, pitch, scroll zoom,
+    // lock-on framing, and solid spring-arm pull-in). Keeps update() frozen for probes.
+    void updateInteractive(float dt, Vector3 subjectFeetPos, const InteractiveCameraInput& input);
+
     // Computes framing metrics for an arbitrary viewport size using current camera pose.
     WitnessMetrics evaluateFramingAt(Vector3 subjectFeetPos, int viewW, int viewH) const;
 
@@ -109,6 +124,8 @@ public:
     bool gatesClosed() const { return gatesClosed_; }
     bool isIndoor() const { return indoorMode_; }
     float yawDeg() const { return yawDeg_; }
+    float pitchDeg() const { return pitchDeg_; }
+    float boomDist() const { return activeBoom_; }
 
     // Camera horizontal basis on XZ plane (for camera-relative WASD in interactive mode).
     Vector3 forwardXZ() const;
@@ -126,6 +143,9 @@ private:
     Camera3D cam_{};
     float yawDeg_ = 38.0f;
     float desiredYawDeg_ = 38.0f;
+    float pitchDeg_ = 18.0f;
+    float desiredPitchDeg_ = 18.0f;
+    float userBoomDist_ = 11.5f;
     float boomDist_ = 12.0f;
     float camHeightOffset_ = 4.80f;  // clears South wall lip (4.20 + 0.25 = 4.45 m)
     float targetHeightOffset_ = 2.30f;
