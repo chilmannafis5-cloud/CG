@@ -248,6 +248,40 @@ void MeshBuilder::addCurvedChineseRoofHalf(const CurvedRoofParams& p, float side
         }
     }
 
+    // Close both +/-Z gable end faces from yBase up to the curved roof underside
+    // so roofs never expose hollow open triangles from street level.
+    auto addGableEnd = [&](int rz, float normalZ) {
+        const float zFace = p.center.z + lerpf(-p.halfDepth, p.halfDepth,
+                                               static_cast<float>(rz) / static_cast<float>(rSeg))
+                            - normalZ * std::min(0.08f, p.halfDepth * 0.04f);
+        const Vector3 n{0.0f, 0.0f, normalZ};
+        const float uvS = std::max(0.25f, p.halfWidth * 0.35f);
+        for (int sx = 0; sx < sSeg; ++sx) {
+            const float t0 = static_cast<float>(sx) / static_cast<float>(sSeg);
+            const float t1 = static_cast<float>(sx + 1) / static_cast<float>(sSeg);
+            const Vector2 c0 = curve.at(t0);
+            const Vector2 c1 = curve.at(t1);
+            const float top0 = std::max(yBase, c0.y - p.thickness * 0.65f);
+            const float top1 = std::max(yBase, c1.y - p.thickness * 0.65f);
+            const float x0 = p.center.x + c0.x;
+            const float x1 = p.center.x + c1.x;
+            if (top0 <= yBase + 0.001f && top1 <= yBase + 0.001f) continue;
+
+            const uint32_t vb0 = pushVertex({x0, yBase, zFace}, n, {t0 * uvS, 0.0f}, p.trimColor, 0.62f);
+            const uint32_t vb1 = pushVertex({x1, yBase, zFace}, n, {t1 * uvS, 0.0f}, p.trimColor, 0.62f);
+            const uint32_t vt1 = pushVertex({x1, top1,  zFace}, n, {t1 * uvS, (top1 - yBase) * 0.35f}, p.trimColor, 0.78f);
+            const uint32_t vt0 = pushVertex({x0, top0,  zFace}, n, {t0 * uvS, (top0 - yBase) * 0.35f}, p.trimColor, 0.78f);
+            const bool flip = (normalZ < 0.0f) != (sideSign < 0.0f);
+            if (flip) {
+                pushQuad(vb0, vt0, vt1, vb1);
+            } else {
+                pushQuad(vb0, vb1, vt1, vt0);
+            }
+        }
+    };
+    addGableEnd(0, -1.0f);
+    addGableEnd(rSeg, 1.0f);
+
     if (includeRidge) {
         const float rx = (sideSign < 0.0f) ? -0.22f : 0.0f;
         addBox({p.center.x + rx, yRidge - 0.14f, p.center.z - p.halfDepth - 0.25f},
@@ -298,6 +332,124 @@ void MeshBuilder::addHangingLanternBody(Vector3 topHookPos, float scale, Color p
         {0.14f * s, -0.82f * s},
     };
     addLathe(topHookPos, bodyProfile, 12, paperColor, 1.0f, 1.12f);
+}
+
+void MeshBuilder::addConiferTree(MeshBuilder& outTrunk, MeshBuilder& outCanopy) {
+    const Color trunkTint{226, 218, 210, 255};
+    const Color needleTint{232, 240, 232, 255};
+    const std::vector<Vector2> trunkProfile = {
+        {0.21f, 0.00f},
+        {0.15f, 0.45f},
+        {0.11f, 1.65f},
+        {0.055f, 2.85f},
+    };
+    outTrunk.addLathe({0.0f, 0.0f, 0.0f}, trunkProfile, 8, trunkTint, 0.58f, 0.88f);
+
+    struct BoughTier {
+        float yBase;
+        float radius;
+        float height;
+        float aoLo;
+    };
+    const BoughTier tiers[] = {
+        {1.25f, 1.45f, 1.35f, 0.46f},
+        {2.10f, 1.18f, 1.25f, 0.52f},
+        {2.95f, 0.86f, 1.12f, 0.58f},
+        {3.75f, 0.48f, 1.02f, 0.65f},
+    };
+    for (const BoughTier& t : tiers) {
+        const std::vector<Vector2> coneProfile = {
+            {0.04f, t.yBase + 0.12f},
+            {t.radius, t.yBase},
+            {t.radius * 0.64f, t.yBase + t.height * 0.42f},
+            {t.radius * 0.28f, t.yBase + t.height * 0.78f},
+            {0.01f, t.yBase + t.height},
+        };
+        outCanopy.addLathe({0.0f, 0.0f, 0.0f}, coneProfile, 10, needleTint, t.aoLo, 1.04f);
+    }
+}
+
+void MeshBuilder::addBroadleafTree(MeshBuilder& outTrunk, MeshBuilder& outCanopy) {
+    const Color trunkTint{226, 218, 210, 255};
+    const Color leafTint{236, 242, 232, 255};
+    const std::vector<Vector2> trunkProfile = {
+        {0.28f, 0.00f},
+        {0.19f, 0.38f},
+        {0.15f, 1.25f},
+        {0.11f, 2.25f},
+    };
+    outTrunk.addLathe({0.0f, 0.0f, 0.0f}, trunkProfile, 8, trunkTint, 0.56f, 0.88f);
+
+    auto addLobe = [&](Vector3 center, float rx, float ry) {
+        const std::vector<Vector2> lobeProfile = {
+            {0.02f, -ry * 0.82f},
+            {rx * 0.66f, -ry * 0.58f},
+            {rx, -ry * 0.08f},
+            {rx * 0.88f, ry * 0.46f},
+            {rx * 0.48f, ry * 0.86f},
+            {0.02f, ry},
+        };
+        outCanopy.addLathe(center, lobeProfile, 10, leafTint, 0.50f, 1.05f);
+    };
+    addLobe({0.0f, 2.65f, 0.0f}, 1.18f, 0.92f);
+    addLobe({-0.52f, 2.32f, 0.36f}, 0.86f, 0.68f);
+    addLobe({0.54f, 2.38f, -0.32f}, 0.82f, 0.66f);
+}
+
+void MeshBuilder::addBambooClump(MeshBuilder& outStalks, MeshBuilder& outCanopy) {
+    const Color stalkCol{84, 104, 68, 255};
+    const Color leafTint{228, 244, 224, 255};
+    struct Stalk {
+        float x, z, r, h;
+    };
+    const Stalk stalks[] = {
+        {-0.24f, -0.20f, 0.048f, 4.45f},
+        { 0.24f, -0.18f, 0.044f, 4.95f},
+        {-0.18f,  0.24f, 0.042f, 4.20f},
+        { 0.22f,  0.22f, 0.052f, 4.70f},
+    };
+    for (const Stalk& s : stalks) {
+        const std::vector<Vector2> stalkProfile = {
+            {s.r * 1.12f, 0.0f},
+            {s.r, s.h * 0.35f},
+            {s.r * 0.92f, s.h * 0.70f},
+            {s.r * 0.72f, s.h},
+        };
+        outStalks.addLathe({s.x, 0.0f, s.z}, stalkProfile, 6, stalkCol, 0.64f, 0.96f);
+
+        const std::vector<Vector2> tuftProfile = {
+            {0.02f, s.h - 0.55f},
+            {0.58f, s.h - 0.32f},
+            {0.44f, s.h + 0.02f},
+            {0.02f, s.h + 0.28f},
+        };
+        outCanopy.addLathe({s.x, 0.0f, s.z}, tuftProfile, 7, leafTint, 0.58f, 1.04f);
+    }
+}
+
+void MeshBuilder::addVolumetricLightCone(float range, float halfAngleRad, Color coreCol,
+                                         Color edgeCol, int radialSegments) {
+    const int segs = std::max(8, radialSegments);
+    const float baseR = range * std::tan(std::clamp(halfAngleRad, 0.12f, 1.10f));
+    auto buildShell = [&](float radiusScale, Color col) {
+        const float r = baseR * radiusScale;
+        const uint32_t apex = pushVertex({0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.5f, 0.0f},
+                                         col, 1.0f);
+        std::vector<uint32_t> ring(static_cast<size_t>(segs + 1), 0u);
+        for (int i = 0; i <= segs; ++i) {
+            const float u = static_cast<float>(i) / static_cast<float>(segs);
+            const float ang = u * kTau;
+            const float ca = std::cos(ang);
+            const float sa = std::sin(ang);
+            ring[static_cast<size_t>(i)] = pushVertex({ca * r, -range, sa * r},
+                                                      {ca, 0.3f, sa}, {u, 1.0f}, col, 1.0f);
+        }
+        for (int i = 0; i < segs; ++i) {
+            pushTri(apex, ring[static_cast<size_t>(i)], ring[static_cast<size_t>(i + 1)]);
+        }
+    };
+    buildShell(1.0f, edgeCol);
+    buildShell(0.55f, coreCol);
 }
 
 void MeshBuilder::addPagodaLandmark(Vector3 baseCenter, float baseRadius, int tiers,

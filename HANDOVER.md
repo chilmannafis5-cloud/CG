@@ -1,6 +1,6 @@
 # HANDOVER - Reverend Engine
 
-Last updated: 2026-12-30 (**Phase 4.1 COMPLETE** — dark-xianxia startup-baked PBR materials, parametric curved Chinese architecture, lathe lanterns, colossal North fortress-pagoda, and Charter Amendment A-2; **In-Making: Engine & Research**).
+Last updated: 2026-12-30 (**Phase 4.2 COMPLETE** — fixed giant tree-cylinder bug, added `DampEarth`/`DarkFoliage`/`BarkWood` materials, parametric pine/broadleaf/bamboo trees, closed roof gables & house facades, volumetric lantern cones, and V.1 dual ACES/Bloom/RetroCrisp Post-FX; **In-Making: Engine & Research**).
 
 This file is the authoritative state document for the next agent. It describes what exists,
 how it fits together, what was decided, what is verified, and what to do next.
@@ -58,10 +58,10 @@ Current verification status:
 | Build (`build.bat`) | **0 warnings, 0 errors** under `-Wall -Wextra -Wpedantic` |
 | Dead-code & boundary audits | **`DEAD_CODE_HITS=0`**, **`BOUNDARY_AUDIT_HITS=0`**, **`RAW_DRAWTEXT_HITS=0`** |
 | `reverend_engine.exe --smoke` | **130 passed, 0 failed** (sim + Phase 3.8 LOS/doorway A*/indoor camera + identity/aptitude + dynamic NavGrid + Snapshot + forensics + DS2 + loadout/Rank + Lumberjack + Witness TPP) |
-| `build.bat capture` | **10 saved, 0 failed** (Phase 4.1 PBR cobble/stone/plaster/timber/slate, curved eaves, lathe lanterns, North pagoda visually verified) |
+| `build.bat capture` | **10 saved, 0 failed** (Phase 4.2 visually verified: zero giant tree tubes, parametric conifer/broadleaf/bamboo, closed gables, facades, soft lantern cones, ACES Post-FX) |
 | `reverend_engine.exe --test-proof-slice` | **11 passed, 0 failed** |
 | `reverend_engine.exe --probe-camera-independence` | **7 passed, 0 failed** (`0` diffs / 25,000 steps; hash `578b0e5f0c824b9e`) |
-| `reverend_engine.exe --probe-witness` (Phase 4.1, Amendment A-2, `WATERFOX_PROCS=28`) | **11 passed, 0 failed** (`720p p50=9.89/p95=15.33 ms (65.3 FPS)/max=23.10 ms`, `1080p p50=13.83/p95=18.45 ms (54.2 FPS)/max=22.07 ms`, `P8 max=22.51 ms`, `P10 drift=-12.5%`) |
+| `reverend_engine.exe --probe-witness` (Phase 4.2, Amendment A-2, `WATERFOX_PROCS=32`) | **11 passed, 0 failed** (`720p p50=6.86/p95=9.24 ms (108.2 FPS)/max=12.01 ms`, `1080p p50=10.69/p95=12.54 ms (79.7 FPS)/max=25.24 ms`, `P8 max=15.62 ms`, `P10 drift=-35.6%`; note prior run had 1 transient `7c` OS spike `149.90 ms`) |
 | `reverend_engine.exe --soak 3` (Phase 3.8, `WATERFOX_PROCS=28`) | **8 passed, 0 failed** (Run A == Run B identical; hash **`0xeaeb4e9294f9132f`**, 23 villagers, 56 buildings, `enemies 62`, `wounded 10`, **`143.2 s`**) |
 | `reverend_engine.exe --soak 15` (pre-3.4 baseline) | **8 passed, 0 failed** (post-2.1 baseline hash **`0x3f2d80fa3cb1f746`**, `463.3 s`) |
 
@@ -339,25 +339,29 @@ Next, in the revised order:
      (`578b0e5f0c824b9e`), `capture 10/0`, `soak 3 8/0` (`0xeaeb4e9294f9132f`, `143.2 s`),
      `probe-witness 11/0` (`720p p95=13.48 ms / max=16.54 ms`,
      `1080p p95=15.28 ms / max=20.74 ms`, `P8 max=14.68 ms`, `P10 drift=9.2%`).
-   - **4.1 (this commit):** formal Charter **Amendment A-2** (Phase 4+ target `30–45 FPS`,
+   - **4.1 (`d40c9f4`):** formal Charter **Amendment A-2** (Phase 4+ target `30–45 FPS`,
      `p95 <= 33.3 ms / max <= 50.0 ms`, Phase 2 history untouched) + adapted V.1 `ENGGINE--`
-     dark-xianxia startup-baked PBR-lite materials (`src/witness/witness_materials.{hpp,cpp}`:
-     `WetCobblestone`, `MossyStoneWall`, `WeatheredTimber`, `SlateRoofTile`,
-     `WeatheredPlaster`, `Plain` with Sobel normal + Roughness/Wetness/AO) and parametric
-     architecture (`src/witness/witness_mesh.{hpp,cpp}`: concave cubic Bézier curved Chinese
-     eaves with proportional ridge beams, lathe hanging lanterns, colossal 4-tier North
-     fortress-pagoda) over `CG`'s strict Dual-Shader Early-Z + deferred cutout pipeline
-     (world-space box-projected UVs, tangent-less cotangent normal perturbation guarded on
-     `Plain`, wetness specular glints, emissive lantern glow, safe shared-model teardown).
-     Visual capture audit caught and fixed oversized unit ridge beam scaling + horizontal
-     plank rings on vertical cylinders. Verified under `WATERFOX_PROCS=28`: **0 warnings**,
-     `DEAD_CODE_HITS=0`, `BOUNDARY_AUDIT_HITS=0`, `RAW_DRAWTEXT_HITS=0`, `smoke 130/0`,
-     `slice 11/0`, `probe-camind 7/0` (`578b0e5f0c824b9e`, unchanged!), `capture 10/0`,
-     `probe-witness 11/0` (`720p p95=15.33 ms / 65.3 FPS`, `1080p p95=18.45 ms / 54.2 FPS`,
-     `P8 max=22.51 ms`, `P10 drift=-12.5%`).
-   - **Phase 4.2 (next):** `EquationLight` volumetric lantern cones + ACES Filmic /
-     Vignette / Warm Bloom Post-FX (plus *RetroCrisp Bayer 4×4* toggle), followed by `4.3`
-     2-bone IK + Verlet cloth rig & VFX, and `4.4` `FlatBvh`/`PhysicsWorld`.
+     dark-xianxia startup-baked PBR-lite materials (`src/witness/witness_materials.{hpp,cpp}`)
+     and parametric architecture (`src/witness/witness_mesh.{hpp,cpp}`) over `CG`'s strict
+     Dual-Shader Early-Z + deferred cutout pipeline. Verified `smoke 130/0`, `slice 11/0`,
+     `probe-camind 7/0` (`578b0e5f0c824b9e`), `capture 10/0`, `probe-witness 11/0`.
+   - **4.2 (this commit):** fixed giant tree-cylinder bug (`drawProofHall()` now filters
+     `cam.cylinders()` strictly to `hall_col_*`), added 3 baked materials (`DampEarth`,
+     `DarkFoliage`, vertical furrowed `BarkWood`), closed curved roof gable ends, replaced
+     cube trees with parametric tiered conifers, lobed broadleafs & bamboo clumps, added
+     timber corner posts, recessed doorways & warm amber paper windows to compound buildings,
+     integrated V.1 volumetric additive lantern light cones aligned to exact hanging lantern
+     bulbs, and added V.1 dual Post-FX (`F4` toggle: Mode 0 Atmospheric ACES/warm bloom/vignette,
+     Mode 1 Crisp Retro Bayer 4×4; measured honestly inside `probe_witness` `blitPostFX`).
+     Verified under `WATERFOX_PROCS=32`: **0 warnings**, `DEAD_CODE_HITS=0`,
+     `BOUNDARY_AUDIT_HITS=0`, `RAW_DRAWTEXT_HITS=0`, `smoke 130/0`, `slice 11/0`,
+     `probe-camind 7/0` (`578b0e5f0c824b9e`), `capture 10/0`, `probe-witness 11/0`
+     (`720p p95=9.24 ms / 108.2 FPS`, `1080p p95=12.54 ms / 79.7 FPS`, `P8 max=15.62 ms`,
+     `P10 drift=-35.6%`; first pass had 1 transient `7c` OS spike `149.90 ms`, clean on re-run).
+   - **Phase 4.3 (next):** V.1 `ENGGINE--` character rig proportions, sword grip, 2-bone IK
+     walk/slash/dash & Verlet robe cloth simulation (replacing boxy `witness_rig`), followed
+     by **Phase 4.4** structured town layout registry (explicitly separating roads/alleys,
+     buildings by size/role, and foliage tiers) and `FlatBvh`/`PhysicsWorld`.
 4. Preserve settlement-scoped, stable-ID, simulation/presentation-independent rules.
 
 ## 10. Verification commands

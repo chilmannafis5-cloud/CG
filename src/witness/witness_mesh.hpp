@@ -64,6 +64,15 @@ public:
     void addHangingLanternFrame(Vector3 topHookPos, float scale, Color frameColor);
     void addHangingLanternBody(Vector3 topHookPos, float scale, Color paperColor);
 
+    // Parametric dark-xianxia foliage (split by BarkWood/Stalk vs DarkFoliage channel).
+    static void addConiferTree(MeshBuilder& outTrunk, MeshBuilder& outCanopy);
+    static void addBroadleafTree(MeshBuilder& outTrunk, MeshBuilder& outCanopy);
+    static void addBambooClump(MeshBuilder& outStalks, MeshBuilder& outCanopy);
+
+    // Two-layer downward volumetric lantern cone (apex at origin, uv.y=0 apex -> 1 base).
+    void addVolumetricLightCone(float range, float halfAngleRad, Color coreCol, Color edgeCol,
+                                int radialSegments = 16);
+
     // Monumental world-spine fortress-pagoda split cleanly by baked material channel.
     static void addPagodaLandmark(Vector3 baseCenter, float baseRadius, int tiers,
                                   float tierHeight, float taper, float eaveOverhang,

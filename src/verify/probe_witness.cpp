@@ -547,11 +547,7 @@ int runProbeWitness() {
             // Present to swapchain cleanly so UHD 620 driver actually executes the frame.
             BeginDrawing();
             ClearBackground(scene.mistClearColor());
-            DrawTexturePro(rt.texture,
-                           {0.0f, 0.0f, static_cast<float>(w), -static_cast<float>(h)},
-                           {0.0f, 0.0f, static_cast<float>(GetScreenWidth()),
-                            static_cast<float>(GetScreenHeight())},
-                           {0.0f, 0.0f}, 0.0f, WHITE);
+            scene.blitPostFX(rt, GetScreenWidth(), GetScreenHeight(), worldTime + i * kStep);
             EndDrawing();
             const auto t1 = Clock::now();
             if (i >= warmup) {

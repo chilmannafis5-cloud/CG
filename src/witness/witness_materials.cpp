@@ -288,6 +288,58 @@ BakedMaterialData bakeWitnessMaterial(WitnessMaterialKind kind, int resolution, 
                     ao = lerpf(0.82f, 1.0f, trowel * (0.75f + 0.25f * stain));
                     break;
                 }
+                case WitnessMaterialKind::DampEarth: {
+                    const float soil = tileableFbm2D(u, v, 5, 5, 4, seed + 809U);
+                    const float micro = tileableFbm2D(u, v, 12, 12, 3, seed + 821U);
+                    const VoronoiSample pebbles = tileableVoronoi2D(u, v, 10, 10, seed + 827U);
+                    const float pebbleMask = 1.0f - smoothstep(0.08f, 0.16f, 1.0f - pebbles.edgeDist);
+                    const float moss = smoothstep(0.58f, 0.80f, tileableFbm2D(u, v, 3, 3, 3, seed + 839U));
+                    const float mudPuddle = smoothstep(0.62f, 0.78f, tileableFbm2D(u, v, 2, 2, 3, seed + 853U));
+                    h = 0.42f + 0.34f * soil + 0.16f * micro + 0.10f * pebbleMask;
+
+                    const float tone = 0.78f + 0.34f * soil + 0.12f * micro;
+                    col = mixColor(
+                        rgba(static_cast<int>(64.0f * tone),
+                             static_cast<int>(66.0f * tone),
+                             static_cast<int>(58.0f * tone)),
+                        rgba(48, 64, 46), moss * 0.48f);
+                    col = mixColor(col, rgba(48, 52, 50), mudPuddle * 0.32f);
+                    rough = lerpf(0.94f, 0.65f, clamp01(mudPuddle * 0.75f + pebbleMask * 0.35f));
+                    wet = clamp01(0.22f + mudPuddle * 0.30f);
+                    ao = lerpf(0.76f, 1.0f, soil * 0.7f + micro * 0.3f);
+                    break;
+                }
+                case WitnessMaterialKind::DarkFoliage: {
+                    const float clump = tileableFbm2D(u, v, 7, 7, 4, seed + 907U);
+                    const float needles = tileableFbm2D(u, v, 18, 18, 3, seed + 919U);
+                    const float tip = smoothstep(0.32f, 0.78f, clump * 0.65f + needles * 0.35f);
+                    h = 0.25f + 0.50f * clump + 0.25f * needles;
+
+                    col = mixColor(rgba(42, 60, 44), rgba(68, 88, 58), tip);
+                    rough = lerpf(0.88f, 0.64f, needles);
+                    wet = 0.22f;
+                    ao = lerpf(0.45f, 1.0f, tip);
+                    break;
+                }
+                case WitnessMaterialKind::BarkWood: {
+                    // Vertical furrowed cypress/pine bark (stretched along V — zero horizontal seams).
+                    const float warp = tileableFbm2D(u, v, 4, 3, 3, seed + 941U) * 0.12f;
+                    const float furrow = tileableFbm2D(u + warp, v, 22, 4, 4, seed + 947U);
+                    const float ridge = smoothstep(0.22f, 0.74f, furrow);
+                    const float moss = smoothstep(0.66f, 0.85f, tileableFbm2D(u, v, 3, 5, 3, seed + 953U));
+                    h = 0.14f + 0.78f * ridge;
+
+                    const float tone = 0.64f + 0.56f * ridge;
+                    col = mixColor(
+                        rgba(static_cast<int>(78.0f * tone),
+                             static_cast<int>(58.0f * tone),
+                             static_cast<int>(44.0f * tone)),
+                        rgba(48, 64, 44), moss * 0.35f);
+                    rough = lerpf(0.96f, 0.78f, ridge);
+                    wet = 0.16f;
+                    ao = lerpf(0.48f, 1.0f, ridge);
+                    break;
+                }
                 case WitnessMaterialKind::MossyStoneWall:
                 default: {
                     const int row = static_cast<int>(std::floor(v * 6.0f));

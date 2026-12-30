@@ -79,7 +79,7 @@ int runCapture(const std::string& dirArg) {
         cam.setViewport(1280, 720);
         cam.setGatesClosed(sim.debugGatesClosed());
         BeginDrawing();
-        scene.render(cam, sim, worldTime, true);
+        scene.renderWithPostFX(cam, sim, worldTime, 1280, 720, true);
         if (overlayTitle) {
             DrawRectangle(0, 0, 1280, 720, {12, 16, 20, 176});
             scene.drawUiText(overlayTitle,

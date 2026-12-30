@@ -34,6 +34,14 @@ public:
     void render(const WitnessCamera& cam, const Simulation& sim, double worldTime,
                 bool drawRain = true);
 
+    // Renders into internal offscreen RT and presents with V.1 dual Post-FX shader
+    // (Mode 0: Atmospheric ACES/bloom/vignette, Mode 1: Crisp Retro Bayer 4x4).
+    void renderWithPostFX(const WitnessCamera& cam, const Simulation& sim, double worldTime,
+                          int viewW, int viewH, bool drawRain = true);
+    void blitPostFX(const RenderTexture2D& rt, int dstW, int dstH, double worldTime) const;
+    void togglePostMode() { postMode_ = (postMode_ == 0) ? 1 : 0; }
+    int postMode() const { return postMode_; }
+
     // Draws a restrained, dark-xianxia corner HUD + safe-rect aware layout.
     void renderMinimalHud(const WitnessCamera& cam, const Simulation& sim, int viewW, int viewH,
                           bool showTelemetry) const;
@@ -121,6 +129,19 @@ private:
     float lastLampData_[20]{};
     WitnessShader opaqueShader_{};
     WitnessShader cutoutShader_{};
+    Shader lightConeShader_{};
+    Shader postShader_{};
+    int locConeViewPos_ = -1;
+    int locConeFlicker_ = -1;
+    int locConeFogDensity_ = -1;
+    int locConeFogColor_ = -1;
+    int locPostRes_ = -1;
+    int locPostMode_ = -1;
+    int locPostTime_ = -1;
+    RenderTexture2D sceneRT_{};
+    int sceneRTW_ = 0;
+    int sceneRTH_ = 0;
+    int postMode_ = 0;
     std::array<WitnessMaterialSet, static_cast<size_t>(WitnessMaterialKind::Count)> materials_{};
 
     Model unitCube_{};
@@ -131,6 +152,13 @@ private:
     Model compoundGableRoof_{};
     Model lanternFrame_{};
     Model lanternGlow_{};
+    Model lanternCone_{};
+    Model coniferTrunk_{};
+    Model coniferCanopy_{};
+    Model broadleafTrunk_{};
+    Model broadleafCanopy_{};
+    Model bambooStalks_{};
+    Model bambooCanopy_{};
     Model northPagodaStone_{};
     Model northPagodaTimber_{};
     Model northPagodaRoof_{};

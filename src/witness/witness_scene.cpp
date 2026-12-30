@@ -321,6 +321,138 @@ void main() {
 }
 )GLSL";
 
+// Volumetric lantern light cone shader (adapted from V.1 ENGGINE-- rl_renderer.cpp).
+constexpr const char* kLightConeVertGLSL = R"GLSL(
+#version 330
+in vec3 vertexPosition;
+in vec2 vertexTexCoord;
+in vec3 vertexNormal;
+in vec4 vertexColor;
+
+uniform mat4 mvp;
+uniform mat4 matModel;
+
+out vec3 fragWorldPos;
+out vec2 fragTexCoord;
+out vec4 fragColor;
+
+void main() {
+    vec4 wp = matModel * vec4(vertexPosition, 1.0);
+    fragWorldPos = wp.xyz;
+    fragTexCoord = vertexTexCoord;
+    fragColor = vertexColor;
+    gl_Position = mvp * vec4(vertexPosition, 1.0);
+}
+)GLSL";
+
+constexpr const char* kLightConeFragGLSL = R"GLSL(
+#version 330
+in vec3 fragWorldPos;
+in vec2 fragTexCoord;
+in vec4 fragColor;
+
+uniform vec3 uViewPos;
+uniform float uFlicker;
+uniform float uFogDensity;
+uniform vec3 uFogColor;
+
+out vec4 finalColor;
+
+void main() {
+    float radialFade = clamp(1.0 - fragTexCoord.y, 0.0, 1.0);
+    float softCone = radialFade * radialFade * (0.45 + 0.55 * radialFade);
+    float distCam = length(uViewPos - fragWorldPos);
+    float fogFade = exp(-distCam * uFogDensity * 0.65);
+    float alpha = fragColor.a * softCone * fogFade;
+    vec3 col = fragColor.rgb * (0.80 + 0.30 * radialFade) * uFlicker;
+    finalColor = vec4(col, alpha);
+}
+)GLSL";
+
+// Unified Dual Post-Processing Shader (adapted from V.1 ENGGINE-- rl_renderer.cpp):
+//   uPostMode == 0 -> Dark-Xianxia Atmospheric (9-tap warm bloom + ACES filmic + vignette)
+//   uPostMode == 1 -> Crisp Retro (sharpen + ACES + fine grain + Bayer 4x4 dithering)
+constexpr const char* kPostFragGLSL = R"GLSL(
+#version 330
+in vec2 fragTexCoord;
+uniform sampler2D texture0;
+uniform vec2 uResolution;
+uniform int uPostMode;
+uniform float uTime;
+out vec4 finalColor;
+
+const float kBayer[16] = float[16](
+     0.0/16.0,  8.0/16.0,  2.0/16.0, 10.0/16.0,
+    12.0/16.0,  4.0/16.0, 14.0/16.0,  6.0/16.0,
+     3.0/16.0, 11.0/16.0,  1.0/16.0,  9.0/16.0,
+    15.0/16.0,  7.0/16.0, 13.0/16.0,  5.0/16.0
+);
+
+float bayer4x4(vec2 p) {
+    ivec2 ip = ivec2(p) & 3;
+    return kBayer[ip.y * 4 + ip.x];
+}
+
+float hashGrain(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.x + p3.y) * p3.z);
+}
+
+vec3 acesToneMap(vec3 x) {
+    const float a = 2.51;
+    const float b = 0.03;
+    const float c = 2.43;
+    const float d = 0.59;
+    const float e = 0.14;
+    return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+}
+
+void main() {
+    vec2 res = max(uResolution, vec2(1.0));
+    vec2 px = 1.0 / res;
+
+    vec3 col = texture(texture0, fragTexCoord).rgb;
+    vec3 bSum = vec3(0.0);
+    vec2 offs[8] = vec2[8](
+        vec2( 1.5,  1.5), vec2(-1.5,  1.5), vec2( 1.5, -1.5), vec2(-1.5, -1.5),
+        vec2( 3.2,  0.0), vec2(-3.2,  0.0), vec2( 0.0,  3.2), vec2( 0.0, -3.2)
+    );
+    for (int i = 0; i < 8; ++i) {
+        vec3 s = texture(texture0, fragTexCoord + offs[i] * px).rgb;
+        float lum = dot(s, vec3(0.2126, 0.7152, 0.0722));
+        bSum += s * smoothstep(0.62, 1.25, lum);
+    }
+
+    vec2 uv = fragTexCoord * 2.0 - 1.0;
+    if (uPostMode == 0) {
+        col += (bSum * 0.125) * 0.36;
+        col = acesToneMap(col * 1.18);
+        float l = dot(col, vec3(0.299, 0.587, 0.114));
+        col = mix(col * vec3(0.93, 0.99, 1.04), col * vec3(1.06, 1.00, 0.92), smoothstep(0.25, 0.78, l));
+        float vig = 1.0 - dot(uv, uv) * 0.20;
+        col *= clamp(vig, 0.72, 1.0);
+    } else {
+        vec3 blur = (texture(texture0, fragTexCoord + vec2(px.x, 0.0)).rgb +
+                     texture(texture0, fragTexCoord - vec2(px.x, 0.0)).rgb +
+                     texture(texture0, fragTexCoord + vec2(0.0, px.y)).rgb +
+                     texture(texture0, fragTexCoord - vec2(0.0, px.y)).rgb) * 0.25;
+        col = max(vec3(0.0), col + (col - blur) * 0.36);
+        col += (bSum * 0.125) * 0.24;
+        col = acesToneMap(col * 1.20);
+        col = pow(clamp(col, 0.0, 1.0), vec3(1.05));
+        float grain = (hashGrain(gl_FragCoord.xy + fract(uTime * 17.3) * 100.0) - 0.5) * 0.036;
+        col = clamp(col + vec3(grain), 0.0, 1.0);
+        float dither = (bayer4x4(gl_FragCoord.xy) - 0.5) / 24.0;
+        col = floor(clamp(col + dither, 0.0, 1.0) * 24.0 + 0.5) / 24.0;
+        float vig = 1.0 - dot(uv, uv) * 0.26;
+        col *= clamp(vig, 0.64, 1.0);
+    }
+
+    finalColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+)GLSL";
+
 float hashUnit(uint32_t x) {
     x ^= x >> 16;
     x *= 0x7feb352dU;
@@ -401,6 +533,25 @@ bool WitnessScene::init() {
         SetShaderValue(ws->shader, ws->locWorldUVScale, &zeroF, SHADER_UNIFORM_FLOAT);
         SetShaderValue(ws->shader, ws->locEmissive, &zeroF, SHADER_UNIFORM_FLOAT);
     }
+
+    // Compile volumetric lantern cone & dual Post-FX shaders (V.1 ENGGINE--).
+    lightConeShader_ = LoadShaderFromMemory(kLightConeVertGLSL, kLightConeFragGLSL);
+    postShader_ = LoadShaderFromMemory(nullptr, kPostFragGLSL);
+    if (lightConeShader_.id == 0 || postShader_.id == 0) {
+        std::printf("[witness] ERROR: failed to compile light cone / post-FX shaders\n");
+        shutdown();
+        return false;
+    }
+    locConeViewPos_ = GetShaderLocation(lightConeShader_, "uViewPos");
+    locConeFlicker_ = GetShaderLocation(lightConeShader_, "uFlicker");
+    locConeFogDensity_ = GetShaderLocation(lightConeShader_, "uFogDensity");
+    locConeFogColor_ = GetShaderLocation(lightConeShader_, "uFogColor");
+    SetShaderValue(lightConeShader_, locConeFogDensity_, &fogDensity, SHADER_UNIFORM_FLOAT);
+    SetShaderValue(lightConeShader_, locConeFogColor_, fogColor, SHADER_UNIFORM_VEC3);
+
+    locPostRes_ = GetShaderLocation(postShader_, "uResolution");
+    locPostMode_ = GetShaderLocation(postShader_, "uPostMode");
+    locPostTime_ = GetShaderLocation(postShader_, "uTime");
 
     // Startup-bake procedural dark-xianxia PBR-lite textures.
     for (size_t i = 0; i < materials_.size(); ++i) {
@@ -509,6 +660,34 @@ bool WitnessScene::init() {
         mbG.addHangingLanternBody({0.0f, 0.0f, 0.0f}, 1.0f, {242, 174, 88, 255});
         lanternGlow_ = uploadParametricModel(mbG.mesh(), opaqueShader_.shader);
         applyMaterialToModel(lanternGlow_, WitnessMaterialKind::Plain);
+
+        MeshBuilder mbC;
+        mbC.addVolumetricLightCone(3.4f, 0.48f, {255, 198, 108, 42}, {214, 134, 54, 18}, 16);
+        lanternCone_ = uploadParametricModel(mbC.mesh(), lightConeShader_);
+    }
+
+    // Parametric dark-xianxia foliage (conifer, broadleaf, bamboo clump).
+    {
+        MeshBuilder ct, cc;
+        MeshBuilder::addConiferTree(ct, cc);
+        coniferTrunk_ = uploadParametricModel(ct.mesh(), opaqueShader_.shader);
+        coniferCanopy_ = uploadParametricModel(cc.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(coniferTrunk_, WitnessMaterialKind::BarkWood);
+        applyMaterialToModel(coniferCanopy_, WitnessMaterialKind::DarkFoliage);
+
+        MeshBuilder bt, bc;
+        MeshBuilder::addBroadleafTree(bt, bc);
+        broadleafTrunk_ = uploadParametricModel(bt.mesh(), opaqueShader_.shader);
+        broadleafCanopy_ = uploadParametricModel(bc.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(broadleafTrunk_, WitnessMaterialKind::BarkWood);
+        applyMaterialToModel(broadleafCanopy_, WitnessMaterialKind::DarkFoliage);
+
+        MeshBuilder ms, mc;
+        MeshBuilder::addBambooClump(ms, mc);
+        bambooStalks_ = uploadParametricModel(ms.mesh(), opaqueShader_.shader);
+        bambooCanopy_ = uploadParametricModel(mc.mesh(), opaqueShader_.shader);
+        applyMaterialToModel(bambooStalks_, WitnessMaterialKind::Plain);
+        applyMaterialToModel(bambooCanopy_, WitnessMaterialKind::DarkFoliage);
     }
 
     // Colossal North world-spine fortress-pagoda landmark split by material channel.
@@ -559,9 +738,23 @@ void WitnessScene::shutdown() {
     unloadSharedModel(compoundGableRoof_);
     unloadSharedModel(lanternFrame_);
     unloadSharedModel(lanternGlow_);
+    unloadSharedModel(lanternCone_);
+    unloadSharedModel(coniferTrunk_);
+    unloadSharedModel(coniferCanopy_);
+    unloadSharedModel(broadleafTrunk_);
+    unloadSharedModel(broadleafCanopy_);
+    unloadSharedModel(bambooStalks_);
+    unloadSharedModel(bambooCanopy_);
     unloadSharedModel(northPagodaStone_);
     unloadSharedModel(northPagodaTimber_);
     unloadSharedModel(northPagodaRoof_);
+
+    if (sceneRT_.id != 0) {
+        UnloadRenderTexture(sceneRT_);
+        sceneRT_ = RenderTexture2D{};
+        sceneRTW_ = 0;
+        sceneRTH_ = 0;
+    }
 
     for (WitnessMaterialSet& ms : materials_) {
         unloadWitnessMaterial(ms);
@@ -577,8 +770,12 @@ void WitnessScene::shutdown() {
     }
     if (opaqueShader_.shader.id != 0) UnloadShader(opaqueShader_.shader);
     if (cutoutShader_.shader.id != 0) UnloadShader(cutoutShader_.shader);
+    if (lightConeShader_.id != 0) UnloadShader(lightConeShader_);
+    if (postShader_.id != 0) UnloadShader(postShader_);
     opaqueShader_ = WitnessShader{};
     cutoutShader_ = WitnessShader{};
+    lightConeShader_ = Shader{};
+    postShader_ = Shader{};
     ready_ = false;
     cacheBuilt_ = false;
     lastLampsWereProofSlice_ = false;
@@ -614,12 +811,12 @@ void WitnessScene::buildCompoundCache(const World& world) {
     compoundProps_.clear();
     compoundLanterns_.clear();
 
-    // First 5 lamps are the exact Proof Slice baseline lanterns (unchanged behavior).
-    compoundLanterns_.push_back({ -4.2f, -3.5f, 110.9f, 1.15f});
-    compoundLanterns_.push_back({  4.2f, -3.5f, 110.9f, 1.15f});
-    compoundLanterns_.push_back({ -6.4f, -5.0f,  98.0f, 1.15f});
-    compoundLanterns_.push_back({-14.6f, -5.4f,  95.3f, 1.55f});
-    compoundLanterns_.push_back({-14.6f, -5.4f, 100.7f, 1.55f});
+    // First 5 lamps match the exact Proof Slice hanging lantern bulbs.
+    compoundLanterns_.push_back({ -4.2f, -3.55f, 110.9f, 1.15f});
+    compoundLanterns_.push_back({  4.2f, -3.55f, 110.9f, 1.15f});
+    compoundLanterns_.push_back({ -6.4f, -5.05f,  98.0f, 1.15f});
+    compoundLanterns_.push_back({-14.6f, -5.40f,  95.3f, 1.55f});
+    compoundLanterns_.push_back({-14.6f, -5.40f, 100.7f, 1.55f});
 
     // Single source of truth: read every authored settlement prop from re::villageProps().
     for (const Prop& p : villageProps()) {
@@ -632,7 +829,7 @@ void WitnessScene::buildCompoundCache(const World& world) {
 
         if (p.kind == PropKind::Lantern) {
             compoundLanterns_.push_back(
-                {static_cast<float>(p.x), by + 2.55f, static_cast<float>(p.z), 1.15f});
+                {static_cast<float>(p.x) + 0.42f, by + 2.28f, static_cast<float>(p.z), 1.15f});
         }
     }
 
@@ -770,9 +967,6 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
 
     const float y0 = kTerraceY;
     // Restrained mineral & earth palette (Plain surfaces).
-    const Color dampClay{58, 60, 54, 255};
-    const Color dampClayMid{54, 57, 52, 255};
-    const Color dampClayUpper{50, 54, 50, 255};
     const Color soilRow{72, 62, 46, 255};
     const Color ridgeDark{42, 49, 52, 255};
     // Gentle near-white tints for baked PBR textures (prevents double-darkening).
@@ -782,12 +976,14 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
     const Color plinthTint{188, 192, 190, 255};
     const Color timberFloorTint{224, 214, 202, 255};
 
-    // Expansive damp earth Lower terrace floor (y = -8.0).
-    drawBox({-180.0f, y0 - 0.5f, 37.5f}, {180.0f, y0, 190.0f}, dampClay);
+    // Expansive damp textured earth Lower terrace floor (y = -8.0).
+    drawBox({-180.0f, y0 - 0.5f, 37.5f}, {180.0f, y0, 190.0f}, {232, 236, 230, 255}, 1.0f,
+            WitnessMaterialKind::DampEarth, 0.22f);
 
     // Mid terrace (y = 0.0), South cliff, South stairway, and crop plots.
     if (!indoorCull && tgt.z < 88.0f) {
-        drawBox({-152.0f, -0.5f, -37.5f}, {152.0f, 0.0f, 37.5f}, dampClayMid);
+        drawBox({-152.0f, -0.5f, -37.5f}, {152.0f, 0.0f, 37.5f}, {218, 224, 218, 255}, 1.0f,
+                WitnessMaterialKind::DampEarth, 0.22f);
         drawBox({-152.0f, -8.0f, 37.1f}, {-7.0f, 0.1f, 38.3f}, stoneTint, 1.0f,
                 WitnessMaterialKind::MossyStoneWall, 0.28f);
         drawBox({7.0f, -8.0f, 37.1f}, {152.0f, 0.1f, 38.3f}, stoneTint, 1.0f,
@@ -810,7 +1006,8 @@ void WitnessScene::drawEnvironment(const WitnessCamera& cam, bool indoorCull) {
 
     // Upper terrace (y = +8.0), North cliff, and North grand stairway.
     if (!indoorCull && tgt.z < 28.0f) {
-        drawBox({-152.0f, 7.5f, -160.0f}, {152.0f, 8.0f, -37.5f}, dampClayUpper);
+        drawBox({-152.0f, 7.5f, -160.0f}, {152.0f, 8.0f, -37.5f}, {206, 214, 210, 255}, 1.0f,
+                WitnessMaterialKind::DampEarth, 0.22f);
         drawBox({-152.0f, 0.0f, -37.9f}, {-7.0f, 8.1f, -36.7f}, stoneTint, 1.0f,
                 WitnessMaterialKind::MossyStoneWall, 0.28f);
         drawBox({7.0f, 0.0f, -37.9f}, {152.0f, 8.1f, -36.7f}, stoneTint, 1.0f,
@@ -952,9 +1149,6 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
     const Color timberTint{232, 224, 214, 255};
     const Color roofTint{232, 238, 240, 255};
     const Color stallCloth{94, 78, 62, 255};
-    const Color pineLeaf{40, 56, 46, 255};
-    const Color bambooLeaf{54, 74, 54, 255};
-    const Color broadLeaf{48, 64, 46, 255};
     const Color altarJade{142, 186, 178, 255};
 
     for (const CachedProp& cp : compoundProps_) {
@@ -1011,6 +1205,54 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
                 }
                 drawBoxCenter({px, y + 0.6f + wh * 0.5f, pz}, {p.w, wh, p.d}, wallCol, alpha,
                               0.0f, yawDeg, 0.0f, wallMat, timberWall ? 0.44f : 0.34f);
+                // Timber corner posts + recessed front doorway + optional dim amber paper window.
+                if (alpha >= 0.99f) {
+                    const float cRad = p.yaw;
+                    const float ca = std::cos(cRad);
+                    const float sa = std::sin(cRad);
+                    auto localToWorldXZ = [&](float lx, float lz) -> Vector3 {
+                        return {px + lx * ca - lz * sa, y + 0.6f, pz + lx * sa + lz * ca};
+                    };
+                    const float hw = p.w * 0.5f;
+                    const float hd = p.d * 0.5f;
+                    const float corners[4][2] = {{-hw, -hd}, {hw, -hd}, {hw, hd}, {-hw, hd}};
+                    for (const auto& c : corners) {
+                        const Vector3 wc = localToWorldXZ(c[0], c[1]);
+                        drawBoxCenter({wc.x, wc.y + wh * 0.5f, wc.z}, {0.18f, wh + 0.04f, 0.18f},
+                                      timberTint, 1.0f, 0.0f, yawDeg, 0.0f,
+                                      WitnessMaterialKind::WeatheredTimber, 0.6f);
+                    }
+                    // Front doorway frame (+Z local face)
+                    const float dw = std::min(1.15f, p.w * 0.28f);
+                    const float dh = std::min(1.85f, wh * 0.80f);
+                    const Vector3 doorC = localToWorldXZ(0.0f, hd + 0.03f);
+                    drawBoxCenter({doorC.x, doorC.y + dh * 0.5f, doorC.z}, {dw, dh, 0.12f},
+                                  {42, 34, 28, 255}, 1.0f, 0.0f, yawDeg);
+                    const Vector3 doorL = localToWorldXZ(-dw * 0.5f - 0.05f, hd + 0.05f);
+                    const Vector3 doorR = localToWorldXZ( dw * 0.5f + 0.05f, hd + 0.05f);
+                    drawBoxCenter({doorL.x, doorL.y + dh * 0.5f, doorL.z}, {0.10f, dh + 0.10f, 0.14f},
+                                  timberTint, 1.0f, 0.0f, yawDeg, 0.0f,
+                                  WitnessMaterialKind::WeatheredTimber, 0.7f);
+                    drawBoxCenter({doorR.x, doorR.y + dh * 0.5f, doorR.z}, {0.10f, dh + 0.10f, 0.14f},
+                                  timberTint, 1.0f, 0.0f, yawDeg, 0.0f,
+                                  WitnessMaterialKind::WeatheredTimber, 0.7f);
+                    // Rationed dim amber lantern paper windows on halls & select homes.
+                    if ((p.kind == PropKind::Hall) || (p.seed % 3u) != 0u) {
+                        const float wy = std::min(wh * 0.56f, wh - 0.45f);
+                        const float wxOff = hw * 0.58f;
+                        const Color winGlow{198, 140, 68, 255};
+                        const Vector3 winR = localToWorldXZ(wxOff, hd + 0.04f);
+                        drawBoxCenter({winR.x, winR.y + wy, winR.z}, {0.72f, 0.56f, 0.08f},
+                                      winGlow, 1.0f, 0.0f, yawDeg, 0.0f,
+                                      WitnessMaterialKind::Plain, 0.0f, 0.55f);
+                        if (p.w >= 4.8f) {
+                            const Vector3 winL = localToWorldXZ(-wxOff, hd + 0.04f);
+                            drawBoxCenter({winL.x, winL.y + wy, winL.z}, {0.72f, 0.56f, 0.08f},
+                                          winGlow, 1.0f, 0.0f, yawDeg, 0.0f,
+                                          WitnessMaterialKind::Plain, 0.0f, 0.55f);
+                        }
+                    }
+                }
                 drawParametricModel(compoundGableRoof_, {px, y + 0.55f + wh, pz},
                                     {p.w + 1.45f, rh, p.d + 1.45f}, yawDeg, roofTint,
                                     WitnessMaterialKind::SlateRoofTile, alpha, 0.0f, 0.0f);
@@ -1081,26 +1323,30 @@ void WitnessScene::drawCompoundProps(const WitnessCamera& cam, bool indoorCull) 
                 break;
             }
             case PropKind::Broadleaf: {
-                const float h = 3.2f * p.size;
-                drawCyl(px, pz, y, y + h * 0.55f, 0.22f * p.size, {68, 52, 40, 255}, alpha);
-                drawBoxCenter({px, y + h * 0.72f, pz}, {2.4f * p.size, 1.8f * p.size, 2.4f * p.size},
-                              broadLeaf, alpha, 0.0f, static_cast<float>(p.seed % 90u));
+                const float s = p.size;
+                const float rotY = static_cast<float>(p.seed % 360u);
+                drawParametricModel(broadleafTrunk_, {px, y, pz}, {s, s, s}, rotY,
+                                    {228, 222, 214, 255}, WitnessMaterialKind::BarkWood, alpha);
+                drawParametricModel(broadleafCanopy_, {px, y, pz}, {s, s, s}, rotY,
+                                    {232, 238, 228, 255}, WitnessMaterialKind::DarkFoliage, alpha);
                 break;
             }
             case PropKind::Conifer: {
-                const float h = 4.6f * p.size;
-                drawCyl(px, pz, y, y + h * 0.4f, 0.20f * p.size, {62, 46, 36, 255}, alpha);
-                drawBoxCenter({px, y + h * 0.55f, pz}, {2.2f * p.size, 1.6f * p.size, 2.2f * p.size},
-                              pineLeaf, alpha, 0.0f, static_cast<float>(p.seed % 90u));
-                drawBoxCenter({px, y + h * 0.86f, pz}, {1.35f * p.size, 1.8f * p.size, 1.35f * p.size},
-                              mulShade(pineLeaf, 1.08f), alpha, 0.0f, 45.0f);
+                const float s = p.size;
+                const float rotY = static_cast<float>(p.seed % 360u);
+                drawParametricModel(coniferTrunk_, {px, y, pz}, {s, s, s}, rotY,
+                                    {226, 220, 212, 255}, WitnessMaterialKind::BarkWood, alpha);
+                drawParametricModel(coniferCanopy_, {px, y, pz}, {s, s, s}, rotY,
+                                    {214, 228, 218, 255}, WitnessMaterialKind::DarkFoliage, alpha);
                 break;
             }
             case PropKind::Bamboo: {
-                const float h = 4.8f * p.size;
-                drawCyl(px, pz, y, y + h, 0.09f * p.size, {74, 88, 62, 255}, alpha);
-                drawBoxCenter({px, y + h * 0.86f, pz}, {1.5f * p.size, 1.2f * p.size, 1.5f * p.size},
-                              bambooLeaf, alpha);
+                const float s = p.size;
+                const float rotY = static_cast<float>(p.seed % 360u);
+                drawParametricModel(bambooStalks_, {px, y, pz}, {s, s, s}, rotY, WHITE,
+                                    WitnessMaterialKind::Plain, alpha);
+                drawParametricModel(bambooCanopy_, {px, y, pz}, {s, s, s}, rotY,
+                                    {222, 240, 218, 255}, WitnessMaterialKind::DarkFoliage, alpha);
                 break;
             }
             case PropKind::Rock: {
@@ -1252,9 +1498,11 @@ void WitnessScene::drawProofHall(const WitnessCamera& cam) {
             {-6.92f, y0 + kProofHall.doorHeight + 0.22f, 99.08f}, timberTint, 1.0f,
             WitnessMaterialKind::WeatheredTimber, 0.6f);
 
-    // Four interior dark timber columns (Plain avoids horizontal plank rings on vertical cylinders).
+    // Four interior dark timber columns ONLY (filter strictly — never draw tree occlusion cylinders!).
     for (const SliceCyl3D& c : cam.cylinders()) {
-        drawCyl(c.x, c.z, c.yMin, c.yMax, c.radius, {64, 46, 36, 255}, c.alpha);
+        if (!c.name || std::strncmp(c.name, "hall_col_", 9) != 0) continue;
+        drawCyl(c.x, c.z, c.yMin, c.yMax, c.radius, {226, 220, 212, 255}, c.alpha,
+                WitnessMaterialKind::BarkWood, 0.55f);
     }
 
     // Structural ceiling beams at y0 + 5.0 m (NEVER cuttable — preserves spatial framing).
@@ -1560,8 +1808,70 @@ void WitnessScene::render(const WitnessCamera& cam, const Simulation& sim, doubl
         unitCyl_.materials[0].shader = opaqueShader_.shader;
     }
 
+    // Pass 3: volumetric additive lantern light cones (V.1 ENGGINE-- atmosphere).
+    if (lightConeShader_.id != 0) {
+        SetShaderValue(lightConeShader_, locConeViewPos_, viewPos, SHADER_UNIFORM_VEC3);
+        SetShaderValue(lightConeShader_, locConeFlicker_, &flicker, SHADER_UNIFORM_FLOAT);
+        BeginBlendMode(BLEND_ADDITIVE);
+        rlDisableDepthMask();
+        rlDisableBackfaceCulling();
+        for (int i = 0; i < 5; ++i) {
+            const float lx = lastLampData_[i * 4 + 0];
+            const float ly = lastLampData_[i * 4 + 1];
+            const float lz = lastLampData_[i * 4 + 2];
+            const float lstr = lastLampData_[i * 4 + 3];
+            if (lstr <= 0.01f) continue;
+            if (indoorCull && !insideProofHallInterior(lx, lz, 0.0)) continue;
+            const float dx = lx - rc.target.x;
+            const float dz = lz - rc.target.z;
+            if (dx * dx + dz * dz > 38.0f * 38.0f) continue;
+            DrawModelEx(lanternCone_, {lx, ly - 0.16f, lz}, {0.0f, 1.0f, 0.0f}, 0.0f,
+                        {1.0f, 1.0f, 1.0f}, WHITE);
+        }
+        rlEnableBackfaceCulling();
+        rlEnableDepthMask();
+        EndBlendMode();
+    }
+
     if (drawRain && !indoorCull) drawRainStreaks(cam, sim, worldTime);
     EndMode3D();
+}
+
+void WitnessScene::blitPostFX(const RenderTexture2D& rt, int dstW, int dstH,
+                              double worldTime) const {
+    const Rectangle src{0.0f, 0.0f, static_cast<float>(rt.texture.width),
+                        -static_cast<float>(rt.texture.height)};
+    const Rectangle dst{0.0f, 0.0f, static_cast<float>(dstW), static_cast<float>(dstH)};
+    if (postShader_.id != 0) {
+        const float res[2] = {static_cast<float>(std::max(1, dstW)),
+                              static_cast<float>(std::max(1, dstH))};
+        const float t = static_cast<float>(worldTime);
+        SetShaderValue(postShader_, locPostRes_, res, SHADER_UNIFORM_VEC2);
+        SetShaderValue(postShader_, locPostMode_, &postMode_, SHADER_UNIFORM_INT);
+        SetShaderValue(postShader_, locPostTime_, &t, SHADER_UNIFORM_FLOAT);
+        BeginShaderMode(postShader_);
+        DrawTexturePro(rt.texture, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
+        EndShaderMode();
+    } else {
+        DrawTexturePro(rt.texture, src, dst, {0.0f, 0.0f}, 0.0f, WHITE);
+    }
+}
+
+void WitnessScene::renderWithPostFX(const WitnessCamera& cam, const Simulation& sim,
+                                    double worldTime, int viewW, int viewH, bool drawRain) {
+    if (!ready_) return;
+    const int rw = std::max(1, viewW);
+    const int rh = std::max(1, viewH);
+    if (sceneRT_.id == 0 || sceneRTW_ != rw || sceneRTH_ != rh) {
+        if (sceneRT_.id != 0) UnloadRenderTexture(sceneRT_);
+        sceneRT_ = LoadRenderTexture(rw, rh);
+        sceneRTW_ = rw;
+        sceneRTH_ = rh;
+    }
+    BeginTextureMode(sceneRT_);
+    render(cam, sim, worldTime, drawRain);
+    EndTextureMode();
+    blitPostFX(sceneRT_, rw, rh, worldTime);
 }
 
 void WitnessScene::drawUiText(const char* text, float x, float y, float fontSize, Color color,

@@ -17,6 +17,9 @@ enum class WitnessMaterialKind : uint8_t {
     WeatheredTimber,
     SlateRoofTile,
     WeatheredPlaster,
+    DampEarth,
+    DarkFoliage,
+    BarkWood,
     Count
 };
 

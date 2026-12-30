@@ -82,11 +82,12 @@ void drawHelpOverlay(const WitnessScene& scene, int sw, int sh) {
         "Space / Shift  Dodge roll (30 stamina)",
         "E              Interact (altar, merchant, pavilion, NPC)",
         "F3             Toggle telemetry HUD",
+        "F4             Toggle post-FX (Atmospheric / Retro)",
         "P / Esc        Pause / close overlay",
     };
-    for (int i = 0; i < 11; ++i) {
+    for (int i = 0; i < 12; ++i) {
         scene.drawUiText(lines[i], static_cast<float>(px + 24),
-                         static_cast<float>(py + 56 + i * 21), 14.0f,
+                         static_cast<float>(py + 56 + i * 20), 14.0f,
                          {200, 210, 212, 234}, false);
     }
     scene.drawUiText("Press H, F1, or Esc to close", static_cast<float>(px + 24),
@@ -144,6 +145,7 @@ int runWitnessInteractive(bool startAtProofSlice) {
 
     while (!WindowShouldClose() && !quit) {
         if (IsKeyPressed(KEY_F3)) showTelemetry = !showTelemetry;
+        if (IsKeyPressed(KEY_F4)) scene.togglePostMode();
 
         const int sw = GetScreenWidth();
         const int sh = GetScreenHeight();
@@ -310,7 +312,7 @@ int runWitnessInteractive(bool startAtProofSlice) {
         }
 
         BeginDrawing();
-        scene.render(cam, sim, worldTime, true);
+        scene.renderWithPostFX(cam, sim, worldTime, sw, sh, true);
         const ScreenState drawState = sim.state();
         if (drawState == ScreenState::Playing || drawState == ScreenState::Paused) {
             scene.renderMinimalHud(cam, sim, sw, sh, showTelemetry);
